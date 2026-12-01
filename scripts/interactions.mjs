@@ -55,12 +55,6 @@ async function checkThemes(workspaceId) {
     assert.match(await sheet.locator('.task-title-input').inputValue(), /alcance de la beta/i)
   }
 
-  await page.evaluate(() => {
-    localStorage.setItem('openqomu.themes.installed', JSON.stringify([{
-      id: 'prueba-personalizada', name: 'Prueba personalizada', scheme: 'light',
-      version: 1, author: 'Pruebas', license: 'AGPL-3.0', tokens: { background: '#fff', foreground: '#123', primary: '#284f7a' },
-    }]))
-  })
   async function applyTheme(target, id) {
     const workspace = new URL(target.url()).pathname.split('/')[2]
     await target.goto(`${BASE}/w/${workspace}/themes`)
@@ -69,7 +63,7 @@ async function checkThemes(workspaceId) {
     await button.click()
     await target.waitForFunction((value) => document.documentElement.dataset.theme === value, id)
   }
-  for (const id of ['liquid-glass-light', 'liquid-glass-dark', 'qomu-light', 'prueba-personalizada', 'qomu-dark']) {
+  for (const id of ['liquid-glass-light', 'liquid-glass-dark', 'qomu-light', 'qomu-dark']) {
     await applyTheme(page, id)
     if (id === 'liquid-glass-dark') {
       await verifyDashboardGlass(workspaceId)

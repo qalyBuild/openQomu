@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useAuth, useContainer } from './auth-provider'
 import { useTheme } from './theme-provider'
-import { DEFAULT_THEME_ID } from './theme/registry'
+import { DEFAULT_THEME_ID } from './theme/builtin'
 
 /**
  * Replica el tema del perfil entre dispositivos. El proveedor sigue siendo la
@@ -10,7 +10,7 @@ import { DEFAULT_THEME_ID } from './theme/registry'
 export function ThemeProfileSync() {
   const { profile } = useAuth()
   const container = useContainer()
-  const { theme, themes, packagesReady, setTheme } = useTheme()
+  const { theme, themes, setTheme } = useTheme()
   const seenRemote = useRef<string | null | undefined>(undefined)
   const adoptedFor = useRef<string | null>(null)
 
@@ -20,7 +20,6 @@ export function ThemeProfileSync() {
       adoptedFor.current = null
       return
     }
-    if (!packagesReady) return
     const remote = profile.themeId ?? null
     if (remote === seenRemote.current) return
     seenRemote.current = remote
@@ -36,7 +35,7 @@ export function ThemeProfileSync() {
     if (adoptedFor.current === profile.id) return
     adoptedFor.current = profile.id
     void container.users.updateProfile(profile.id, { themeId: theme.id }).catch(() => {})
-  }, [container, packagesReady, profile, setTheme, theme.id, themes])
+  }, [container, profile, setTheme, theme.id, themes])
 
   return null
 }
