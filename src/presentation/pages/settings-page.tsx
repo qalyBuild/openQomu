@@ -331,7 +331,9 @@ export function SettingsPage() {
                     ? 'Firestore · Spark'
                     : storageBackend === 's3'
                       ? 'S3 compatible'
-                      : 'Firebase Storage · Blaze'}
+                      : storageBackend === 'supabase'
+                        ? 'Supabase · Worker'
+                        : 'Firebase Storage · Blaze'}
                 </Badge>
               </div>
 
@@ -364,6 +366,25 @@ export function SettingsPage() {
                   <p className="mt-1 text-[0.65rem] leading-relaxed text-muted-foreground">
                     Máx. {formatBytes(MAX_FILE_SIZE)} por archivo, servido por un Worker propio
                     sobre B2, R2, MinIO o cualquier almacenamiento compatible con S3.
+                  </p>
+                </div>
+                <div
+                  className={cn(
+                    'rounded-xl border p-3',
+                    storageBackend === 'supabase'
+                      ? 'border-primary/40 bg-primary/5'
+                      : 'opacity-60',
+                  )}
+                >
+                  <p className="flex items-center gap-2 text-xs font-medium">
+                    <Database className="size-3.5 text-primary" /> Supabase
+                    {storageBackend === 'supabase' && (
+                      <Check className="ms-auto size-3.5 text-primary" />
+                    )}
+                  </p>
+                  <p className="mt-1 text-[0.65rem] leading-relaxed text-muted-foreground">
+                    Máx. {formatBytes(MAX_FILE_SIZE)} por archivo. Metadatos en tablas y binarios
+                    en el bucket privado, servidos por el Worker de archivos.
                   </p>
                 </div>
                 <div

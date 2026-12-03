@@ -1180,8 +1180,10 @@ export function FilesPage() {
                 {FREE_STORAGE
                   ? 'Almacenamiento gratuito'
                   : STORAGE_BACKEND === 's3'
-                    ? 'Almacenamiento almacenamiento S3'
-                    : 'Almacenamiento Firebase'}
+                    ? 'Almacenamiento S3'
+                    : STORAGE_BACKEND === 'supabase'
+                      ? 'Almacenamiento Supabase'
+                      : 'Almacenamiento Firebase'}
               </span>
               <span
                 className="text-muted-foreground"
