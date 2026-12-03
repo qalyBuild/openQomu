@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth, useContainer } from '@/app/auth-provider'
 import { Button } from '@/components/ui/button'
+import { isInviteOnly } from '@/config/access'
 import { LoadingScreen } from '@/presentation/components/common/loading-screen'
+import { AccessPage } from '@/presentation/pages/access-page'
 import { publicAppUrl, publicLandingUrl } from '@/lib/app-url'
 
 /**
@@ -10,6 +12,42 @@ import { publicAppUrl, publicLandingUrl } from '@/lib/app-url'
  * No renderiza marketing para que nunca aparezca una landing intermedia.
  */
 export function EntryPage() {
+  if (isInviteOnly()) return <PrivateEntryPage />
+  return <PublicEntryPage />
+}
+
+/**
+ * Instancia cerrada: nada de landing ni demo; directamente el panel de
+ * acceso, y con sesión AppGate decide entre el espacio y el propio panel.
+ */
+function PrivateEntryPage() {
+  const { status } = useAuth()
+  const location = useLocation()
+  const from = (location.state as { from?: string } | null)?.from
+  const returnTo = (() => {
+    try {
+      return sessionStorage.getItem('openqomu:return-to')
+    } catch {
+      return null
+    }
+  })()
+
+  useEffect(() => {
+    if (status !== 'authenticated') return
+    try {
+      sessionStorage.removeItem('openqomu:return-to')
+      sessionStorage.removeItem('openqomu:signin-pending')
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, [status])
+
+  if (status === 'loading') return <LoadingScreen />
+  if (status === 'authenticated') return <Navigate to={from ?? returnTo ?? '/app'} replace />
+  return <AccessPage />
+}
+
+function PublicEntryPage() {
   const { status, pending, error, signInWithGoogle } = useAuth()
   const container = useContainer()
   const navigate = useNavigate()

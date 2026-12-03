@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Copy, Link2, Plus, Trash2 } from 'lucide-react'
+import { Copy, Link2, Mail, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   Dialog,
@@ -10,9 +10,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useContainer } from '@/app/auth-provider'
 import { useWorkspaceData } from '@/app/workspace-data-provider'
-import { buildInviteLink } from '@/domain/services/workspace-service'
+import { isInviteOnly } from '@/config/access'
+import { buildInviteLink, isValidEmail, normalizeEmail } from '@/domain/services/workspace-service'
 import { formatDate } from '@/lib/date'
 import { publicAppOrigin } from '@/lib/app-url'
 import type { Invite } from '@/domain/entities/identity'
@@ -27,8 +29,10 @@ export function InviteDialog({
   const { mode, workspaces } = useContainer()
   const { workspace, uid, can } = useWorkspaceData()
   const [invites, setInvites] = useState<Invite[] | null>(null)
+  const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [loadError, setLoadError] = useState(false)
+  const closed = isInviteOnly()
   const allowed = can('member.invite')
 
   useEffect(() => {
@@ -44,10 +48,16 @@ export function InviteDialog({
   }, [allowed, open, workspace.id, workspaces])
 
   const createInvite = async () => {
+    if (closed && !isValidEmail(email)) return
     setBusy(true)
     try {
-      const invite = await workspaces.createInvite(workspace.id, uid)
+      const invite = await workspaces.createInvite(
+        workspace.id,
+        uid,
+        closed ? normalizeEmail(email) : undefined,
+      )
       setInvites((items) => [invite, ...(items ?? [])])
+      if (closed) setEmail('')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo crear la invitación.')
     } finally {
@@ -99,6 +109,7 @@ export function InviteDialog({
           </DialogTitle>
           <DialogDescription>
             Los enlaces permiten unirse a {workspace.name} como miembro y caducan en 7 días.
+            {closed && ' En esta instancia cada invitación se liga al correo del invitado.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -108,6 +119,28 @@ export function InviteDialog({
           </p>
         ) : (
           <>
+            {closed && (
+              <div className="space-y-2">
+                <label
+                  htmlFor="invite-email"
+                  className="text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground"
+                >
+                  Correo del invitado
+                </label>
+                <div className="flex gap-2">
+                  <Input
+                    id="invite-email"
+                    type="email"
+                    inputMode="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="persona@equipo.com"
+                    className="text-sm"
+                    autoComplete="email"
+                  />
+                </div>
+              </div>
+            )}
             <div className="max-h-64 space-y-2 overflow-y-auto" aria-live="polite">
               {loadError && <p className="text-sm text-destructive">No se pudieron cargar las invitaciones.</p>}
               {invites === null && !loadError && <p className="text-sm text-muted-foreground">Cargando enlaces…</p>}
@@ -129,9 +162,12 @@ export function InviteDialog({
             </div>
             {mode === 'demo' && <p className="text-xs text-muted-foreground">En la demo, los enlaces solo funcionan en este navegador.</p>}
             <DialogFooter>
-              <Button disabled={invites === null || busy || !uid} onClick={() => void createInvite()}>
-                <Plus />
-                Crear enlace
+              <Button
+                disabled={invites === null || busy || !uid || (closed && !isValidEmail(email))}
+                onClick={() => void createInvite()}
+              >
+                {closed ? <Mail /> : <Plus />}
+                {closed ? 'Invitar por correo' : 'Crear enlace'}
               </Button>
             </DialogFooter>
           </>

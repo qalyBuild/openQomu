@@ -68,6 +68,15 @@ export function buildWorkspaceId(name: string, suffix: string): string {
   return `${slugify(name) || 'openqomu'}-${suffix.toLowerCase()}`
 }
 
+/** Correo en la forma canónica que usan las reglas y las invitaciones. */
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase()
+}
+
+export function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(email))
+}
+
 export function createInviteCode(random: RandomSource = secureRandom): string {
   let code = ''
   for (let index = 0; index < INVITE_CODE_LENGTH; index += 1) {

@@ -54,6 +54,23 @@ service cloud.firestore {
         && invite.expiresAtMs > request.time.toMillis();
     }
 
+    // La invitación debe estar dirigida al correo con el que se entra.
+    function accessInviteValid(workspaceId, code) {
+      let email = request.auth.token.email.lower();
+      let access = get(/databases/$(database)/documents/accessInvites/$(email)).data;
+      return access.workspaceId == workspaceId
+        && access.code == code
+        && access.expiresAtMs > request.time.toMillis();
+    }
+
+    // Instancia cerrada: el documento config/access ({ mode: 'invite_only' })
+    // se crea desde la consola de Firebase. Sin documento, la instancia es
+    // abierta y cualquiera con sesión puede crear su espacio.
+    function instanceIsClosed() {
+      return exists(/databases/$(database)/documents/config/access)
+        && get(/databases/$(database)/documents/config/access).data.mode == 'invite_only';
+    }
+
     function channelData(workspaceId, channelId) {
       return get(/databases/$(database)/documents/workspaces/$(workspaceId)/channels/$(channelId)).data;
     }
@@ -99,9 +116,13 @@ service cloud.firestore {
 
     // ---------- Usuarios ----------
     match /users/{userId} {
+      // Sin listado global: una cuenta externa no debe enumerar perfiles.
       allow get: if signedIn();
       allow list: if false;
-      allow create: if signedIn() && userId == currentUid();
+      // El perfil declara el correo de la sesión: nadie suplanta a otro.
+      allow create: if signedIn()
+        && userId == currentUid()
+        && request.resource.data.email.lower() == request.auth.token.email.lower();
       allow update: if signedIn() && userId == currentUid();
       allow delete: if false;
 
@@ -144,7 +165,9 @@ service cloud.firestore {
       // exists() (rompe las consultas de Firestore).
       allow get: if isMember(workspaceId);
       allow list: if signedIn() && currentUid() in resource.data.memberIds;
+      // Instancia cerrada: los espacios se crean por consola, nunca desde el cliente.
       allow create: if signedIn()
+        && !instanceIsClosed()
         && request.resource.data.ownerId == currentUid()
         && currentUid() in request.resource.data.memberIds
         && request.resource.data.memberIds.size() == 1;
@@ -173,8 +196,11 @@ service cloud.firestore {
           || (memberId == currentUid()
             && request.resource.data.uid == currentUid()
             && request.resource.data.role == 'member'
-            && inviteValid(workspaceId, request.resource.data.inviteCode))
-        );
+            && inviteValid(workspaceId, request.resource.data.inviteCode)
+            // En instancia cerrada, el código además debe estar ligado al correo.
+            && (!instanceIsClosed()
+              || accessInviteValid(workspaceId, request.resource.data.inviteCode))
+        ));
         allow update: if (
           isOwner(workspaceId)
           || (isAdmin(workspaceId)
@@ -248,9 +274,14 @@ service cloud.firestore {
 
         match /reads/{uid} {
           allow read: if canAccessChannel(workspaceId, channelId);
+          // La última lectura solo avanza: nadie rebobina el visto de otros.
           allow create, update: if canAccessChannel(workspaceId, channelId)
             && uid == currentUid()
-            && request.resource.data.uid == currentUid();
+            && request.resource.data.uid == currentUid()
+            && request.resource.data.lastReadAt is string
+            && (resource == null
+              || !(resource.data.get('lastReadAt', null) is string)
+              || request.resource.data.lastReadAt >= resource.data.lastReadAt);
         }
       }
 
@@ -420,10 +451,36 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == currentUid();
     }
 
+    // ---------- Configuración de la instancia ----------
+    // `config/access` lo escriben los operadores desde la consola de Firebase;
+    // ningún cliente puede leerlo ni modificarlo. Las reglas lo consultan con
+    // get()/exists(), que no pasa por estos bloques.
+    match /config/{docId} {
+      allow read, write: if false;
+    }
+
+    // ---------- Invitaciones ligadas a un correo ----------
+    // El correo es el documento: solo su dueño lo lee para entrar solo.
+    match /accessInvites/{email} {
+      allow get: if signedIn()
+        && (request.auth.token.email.lower() == email
+            || isAdmin(resource.data.workspaceId));
+      allow list: if false;
+      allow create, update: if signedIn()
+        && isAdmin(request.resource.data.workspaceId)
+        && request.resource.data.email == email
+        && request.resource.data.createdBy == currentUid()
+        && request.resource.data.expiresAtMs > request.time.toMillis();
+      allow delete: if signedIn()
+        && (request.auth.token.email.lower() == email
+            || isAdmin(resource.data.workspaceId));
+    }
+
     // ---------- Invitaciones ----------
     match /invites/{code} {
-      // El código es el secreto: conocerlo permite leer la invitación (también sin sesión).
-      allow get: if true;
+      // El código es el secreto: conocerlo permite leer la invitación.
+      // En instancia cerrada hace falta sesión (ver accessInviteValid).
+      allow get: if !instanceIsClosed() || signedIn();
       allow list: if signedIn() && isAdmin(resource.data.workspaceId);
       allow create: if signedIn()
         && isAdmin(request.resource.data.workspaceId)

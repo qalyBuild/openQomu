@@ -74,6 +74,15 @@ Las pruebas de reglas usan los emuladores y nunca tocan un proyecto real:
 npm run test:rules
 ```
 
+## Instancia cerrada (opcional)
+
+Por defecto, cualquiera con sesión puede crear su espacio y unirse con un código. Una instancia cerrada solo admite cuentas invitadas por su correo.
+
+1. Compila con `VITE_ACCESS_MODE=invite_only`: la app oculta el onboarding y muestra un panel de acceso.
+2. Crea en Firestore el documento `config/access` con `{ mode: 'invite_only' }`. Las reglas lo leen para bloquear la creación de espacios y exigir invitaciones ligadas al correo. **Sin ese documento la instancia sigue abierta**, aunque el compilado diga lo contrario: es la frontera real.
+3. Crea el espacio inicial desde la consola de Firebase (`workspaces/{id}` y su `members/{uid}` con rol `owner`): la app cerrada no permite crear espacios.
+4. Invita desde la página de Miembros: en modo cerrado, cada invitación se liga al correo del invitado (`accessInvites/{email}`). Con la sesión de ese correo se entra solo; quien no tenga invitación no puede entrar, y un miembro expulsado pierde su invitación.
+
 ## 3. Hosting estático
 
 El resultado del build es un paquete estático con rutas en el cliente. Sirve cualquier host que devuelva `index.html` en rutas desconocidas.

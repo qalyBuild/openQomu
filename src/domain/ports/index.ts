@@ -7,6 +7,7 @@ import type {
 } from '@/domain/entities/kanban'
 import type { Channel, FileFolder, FileMeta, Message, TypingUser } from '@/domain/entities/chat'
 import type {
+  AccessInvite,
   Invite,
   Member,
   Role,
@@ -74,10 +75,13 @@ export interface WorkspaceRepository {
   ): Promise<void>
   updateMemberRole(workspaceId: string, uid: string, role: Role): Promise<void>
   removeMember(workspaceId: string, uid: string): Promise<void>
-  createInvite(workspaceId: string, createdBy: string): Promise<Invite>
+  createInvite(workspaceId: string, createdBy: string, email?: string): Promise<Invite>
   listInvites(workspaceId: string): Promise<Invite[]>
   revokeInvite(code: string): Promise<void>
   getInvite(code: string): Promise<Invite | null>
+  /** Invitación ligada al correo del destinatario; null si no hay ninguna. */
+  getAccessInvite(email: string): Promise<AccessInvite | null>
+  deleteAccessInvite(email: string): Promise<void>
   acceptInvite(code: string, user: SessionUser): Promise<Workspace>
 }
 
