@@ -38,10 +38,12 @@ for (const entry of readdirSync(root)) {
 
 function walk(path) {
   const rel = relative(root, path)
-  if (skip.has(rel) || skip.has(rel.split('/')[0])) return
+  if (skip.has(rel)) return
+  // Cualquier segmento excluido se salta a cualquier profundidad
+  // (p. ej. el node_modules de un Worker dentro de su carpeta).
+  if (rel.split('/').some((part) => skip.has(part))) return
   const info = statSync(path)
   if (info.isDirectory()) {
-    if (skip.has(relative(root, path).split('/')[0])) return
     for (const child of readdirSync(path)) walk(join(path, child))
     return
   }

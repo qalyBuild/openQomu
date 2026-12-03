@@ -1,0 +1,22 @@
+{
+  "name": "openqomu-apk-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-12",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "observability": {
+    "enabled": true
+  },
+  // Crea el namespace con `npx wrangler kv namespace create APK_BUCKET`
+  // y pega aquí su id. Ver README.
+  "kv_namespaces": [
+    {
+      "binding": "APK_BUCKET",
+      "id": ""
+    }
+  ],
+  "dev": {
+    "port": 8790
+  }
+}
