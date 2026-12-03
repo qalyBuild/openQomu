@@ -109,9 +109,10 @@ export function WorkspaceDataProvider({
       files: normalizedFiles.filter((file) => !file.trashedAt),
       trashedFiles: normalizedFiles.filter((file) => Boolean(file.trashedAt)),
       folders: folders ?? [],
-      loading: [members, allChannels, boards, pages, allFiles, folders].some(
-        (value) => value === null,
-      ),
+      // Los archivos son un backend opcional (Firestore, Storage, S3 o
+      // Supabase con Worker): si falla, el resto del espacio debe seguir
+      // usable en lugar de quedarse cargando para siempre.
+      loading: [members, allChannels, boards, pages].some((value) => value === null),
       can,
     }),
     [
