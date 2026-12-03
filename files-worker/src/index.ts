@@ -2,56 +2,11 @@ import { deleteObject, getObject, objectKey, putObject } from './s3'
 import { MAX_UPLOAD_BYTES, SIGNED_URL_TTL_SECONDS, type Env } from './env'
 import { verifyIdToken } from './firebase'
 import { getFileOwner, getMemberRole, isWorkspaceMember } from './firestore'
+import { cors, json, text } from './http'
 import { signFileUrl, verifyFileUrl } from './signed-url'
+import { handleSupabaseFetch, supabaseConfigured } from './supabase-routes'
 
 const ROUTE = /^\/files\/([A-Za-z0-9_-]{1,150})\/([A-Za-z0-9_-]{1,150})(\/url)?$/
-
-function allowedOrigin(env: Env, request: Request): string {
-  const allowed = (env.FILES_ALLOWED_ORIGINS ?? '')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean)
-  if (allowed.length === 0) return '*'
-  const origin = request.headers.get('origin') ?? ''
-  return allowed.includes(origin) ? origin : allowed[0] ?? '*'
-}
-
-function cors(env: Env, request: Request, extra: Record<string, string> = {}): Record<string, string> {
-  return {
-    'access-control-allow-origin': allowedOrigin(env, request),
-    'access-control-allow-methods': 'GET, HEAD, POST, DELETE, OPTIONS',
-    'access-control-allow-headers': 'authorization, content-type, x-file-name, range',
-    'access-control-expose-headers':
-      'content-length, content-disposition, content-type, etag, content-range, accept-ranges',
-    'access-control-max-age': '86400',
-    vary: 'origin',
-    ...extra,
-  }
-}
-
-function text(
-  env: Env,
-  request: Request,
-  message: string,
-  status: number,
-): Response {
-  return new Response(message, {
-    status,
-    headers: cors(env, request, { 'content-type': 'text/plain; charset=utf-8' }),
-  })
-}
-
-function json(
-  env: Env,
-  request: Request,
-  body: unknown,
-  status: number,
-): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: cors(env, request, { 'content-type': 'application/json; charset=utf-8' }),
-  })
-}
 
 const memberCache = new Map<string, { member: boolean; expiresAt: number }>()
 const MEMBER_CACHE_MS = 30_000
@@ -279,10 +234,17 @@ export default {
       return json(
         env,
         request,
-        { ok: true, s3: Boolean(env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY) },
+        {
+          ok: true,
+          storage: supabaseConfigured(env) ? 'supabase' : 's3',
+          s3: Boolean(env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY),
+        },
         200,
       )
     }
+
+    // Backend Supabase (metadatos en tablas + Storage): tiene prioridad.
+    if (supabaseConfigured(env)) return handleSupabaseFetch(env, request)
 
     const match = url.pathname.match(ROUTE)
     if (!match) return text(env, request, 'Not found', 404)

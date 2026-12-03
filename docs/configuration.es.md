@@ -21,7 +21,7 @@ Vite incorpora los valores `VITE_*` al paquete. Son públicos: nunca pongas secr
 | `VITE_DEMO_MODE` | `false` | Fuerza el modo local aunque haya Firebase. |
 | `VITE_DEMO_AUTO` | `false` | En modo demo, entra directo al espacio al abrir `/`. |
 | `VITE_USE_FIREBASE_EMULATORS` | `false` | Conecta Auth, Firestore y Storage a los emuladores locales. |
-| `VITE_FILE_STORAGE` | `firestore` | Backend de archivos: `firestore`, `storage` o `s3`. |
+| `VITE_FILE_STORAGE` | `firestore` | Backend de archivos: `firestore`, `storage`, `s3` o `supabase`. |
 | `VITE_FILES_URL` | vacío | URL del Worker de archivos. Obligatoria con `s3`. |
 | `VITE_PUSH_URL` | vacío | URL del Worker de push (`/notify`). Opcional. |
 | `VITE_MCP_URL` | vacío | URL del servidor MCP. Opcional; oculta la configuración de IA cuando está vacía. |
@@ -40,6 +40,7 @@ Las seis variables `VITE_FIREBASE_*` son obligatorias en conjunto. Con una confi
 | `firestore` | Documento de Firestore | 700 KB por archivo | Ninguno (plan Spark) |
 | `storage` | Firebase Storage | 25 MB por archivo | Plan Blaze, `storage.rules` |
 | `s3` | Bucket compatible con S3 vía Worker | 25 MB por archivo | `files-worker` desplegado |
+| `supabase` | Tablas de Supabase + bucket `files` vía Worker | 25 MB por archivo | `files-worker` desplegado, migraciones aplicadas |
 
 ## App nativa
 

@@ -54,7 +54,7 @@ export interface ChannelRead {
 /** Estado de lectura de un mensaje propio. */
 export type MessageReadState = 'sent' | 'read' | 'read-all'
 
-export type FileBackend = 'firestore' | 'storage' | 's3' | 'local'
+export type FileBackend = 'firestore' | 'storage' | 's3' | 'supabase' | 'local'
 
 export interface FileMeta {
   id: string

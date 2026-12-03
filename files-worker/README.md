@@ -1,12 +1,15 @@
 # File Worker
 
-Stores openQomu binaries in any S3-compatible service and serves downloads through temporary signed URLs.
+Stores openQomu binaries and serves downloads through temporary signed URLs. It supports two backends, chosen by the Worker environment:
 
-The Firestore backend limits each file to 700 KB because it uses a 1 MiB document. This Worker removes that limit: metadata stays in Firestore under `workspaces/{workspaceId}/files/{fileId}` and the binary lives in the bucket under `workspaces/{workspaceId}/{fileId}`.
+- **S3** (`VITE_FILE_STORAGE=s3`): metadata stays in Firestore under `workspaces/{workspaceId}/files/{fileId}` and the binary lives in the S3-compatible bucket under `workspaces/{workspaceId}/{fileId}`.
+- **Supabase** (`VITE_FILE_STORAGE=supabase`): metadata lives in the Supabase tables from `supabase/migrations` (`files`, `file_folders`, `workspace_members`) and binaries in the private `files` Storage bucket. When `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set, the Supabase backend takes priority.
 
-Supported storage: Backblaze B2, Cloudflare R2, MinIO, Wasabi, AWS S3 and any service that implements the S3 API.
+The Firestore backend limits each file to 700 KB because it uses a 1 MiB document; both Worker backends remove that limit. Supported S3 storage: Backblaze B2, Cloudflare R2, MinIO, Wasabi, AWS S3 and any service that implements the S3 API.
 
 ## Endpoints
+
+### S3 backend
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -14,9 +17,21 @@ Supported storage: Backblaze B2, Cloudflare R2, MinIO, Wasabi, AWS S3 and any se
 | `GET`/`HEAD` | `/files/:workspaceId/:fileId` | `?exp=&sig=` or token | Download |
 | `GET` | `/files/:workspaceId/:fileId/url` | Firebase ID token | Signed URL, 1 hour |
 | `DELETE` | `/files/:workspaceId/:fileId` | Firebase ID token | Delete |
-| `GET` | `/health` | — | Health check |
 
-The Worker verifies the Firebase ID token against Google's public keys and checks that the uid is in the workspace `memberIds` using the service account.
+### Supabase backend
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/workspaces/:workspaceId/files` | Firebase ID token | List metadata |
+| `POST` | `/files/:workspaceId/:fileId` | Firebase ID token | Upload or replace (`x-file-name`, optional `x-folder-id`) |
+| `PATCH`/`DELETE` | `/files/:workspaceId/:fileId` | Firebase ID token | Rename, move, trash or delete |
+| `GET` | `/files/:workspaceId/:fileId/url` | Firebase ID token | Signed Supabase URL, 1 hour |
+| `GET`/`PUT` | `/files/:workspaceId/:fileId/text` | Firebase ID token | Read or save text content |
+| `GET`/`POST` | `/workspaces/:workspaceId/folders` | Firebase ID token | List or create folders |
+| `PATCH`/`DELETE` | `/workspaces/:workspaceId/folders/:folderId` | Firebase ID token | Update or delete folders |
+| `POST` | `/admin/members` | `x-admin-secret` | Replace `workspace_members` from Firestore |
+
+`GET /health` reports which backend is active. The Worker verifies the Firebase ID token against Google's public keys and checks workspace membership (Firestore `memberIds` for S3, `workspace_members` for Supabase).
 
 ## Configuration
 
@@ -51,6 +66,22 @@ Example endpoint values:
 - Backblaze B2: `https://s3.<region>.backblazeb2.com`
 - Cloudflare R2: `https://<account-id>.r2.cloudflarestorage.com`
 - MinIO: `https://minio.example.com`
+
+## Supabase backend (optional)
+
+1. Apply `supabase/migrations` to your Supabase project (SQL editor or `supabase db push`). It creates `workspace_members`, `files`, `file_folders` and the private `files` bucket.
+2. Set the variables and secrets:
+
+```bash
+cd files-worker
+npx wrangler secret put SUPABASE_URL              # https://<project-ref>.supabase.co
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+npx wrangler secret put ADMIN_SYNC_SECRET         # long random string
+npm run deploy
+```
+
+3. Build the app with `VITE_FILE_STORAGE=supabase` and `VITE_FILES_URL=https://<your-worker-host>`.
+4. Sync workspace membership from Firestore to `workspace_members` with `POST /admin/members` (`x-admin-secret`) whenever members change; the Worker checks membership against that table.
 
 ## Local development
 

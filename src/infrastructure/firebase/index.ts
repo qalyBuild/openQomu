@@ -12,6 +12,8 @@ import { FirebaseFileRepository } from './firebase-file-repository'
 import { S3FileRepository } from './s3-file-repository'
 import { FirebaseFileFolderRepository } from './firebase-file-folder-repository'
 import { FirestoreFreeFileRepository } from './firestore-free-file-repository'
+import { SupabaseFileRepository } from '@/infrastructure/supabase/file-repository'
+import { SupabaseFileFolderRepository } from '@/infrastructure/supabase/folder-repository'
 import { FirebaseMcpTokenRepository } from './firebase-mcp-token-repository'
 import { FirebaseDeviceRepository } from './firebase-device-repository'
 import { FirebasePushOutbox } from './firebase-push-outbox'
@@ -52,12 +54,17 @@ export async function createFirebaseContainer(): Promise<AppContainer> {
     ),
     pages: new FirebasePageRepository(),
     files:
-      import.meta.env.VITE_FILE_STORAGE === 'storage'
-        ? new FirebaseFileRepository()
-        : import.meta.env.VITE_FILE_STORAGE === 's3'
-          ? new S3FileRepository()
-          : new FirestoreFreeFileRepository(),
-    fileFolders: new FirebaseFileFolderRepository(),
+      import.meta.env.VITE_FILE_STORAGE === 'supabase'
+        ? new SupabaseFileRepository()
+        : import.meta.env.VITE_FILE_STORAGE === 'storage'
+          ? new FirebaseFileRepository()
+          : import.meta.env.VITE_FILE_STORAGE === 's3'
+            ? new S3FileRepository()
+            : new FirestoreFreeFileRepository(),
+    fileFolders:
+      import.meta.env.VITE_FILE_STORAGE === 'supabase'
+        ? new SupabaseFileFolderRepository()
+        : new FirebaseFileFolderRepository(),
     mcpTokens: new FirebaseMcpTokenRepository(),
     devices: new FirebaseDeviceRepository(),
     pushOutbox,
