@@ -50,6 +50,12 @@ const PUSH_LIMIT = 1
 /** Límites del espejo de elementos que solo existen en Qomu (por ciclo). */
 const MIRROR_FOLDER_LIMIT = 4
 const MIRROR_FILE_LIMIT = 3
+/** Límites de la reconciliación completa del árbol (por ciclo). */
+const SCAN_FOLDER_LIMIT = 30
+const SCAN_UPDATE_LIMIT = 10
+const RECONCILE_PULL_LIMIT = 1
+/** Margen para no retirar algo recién creado mientras Drive lo indexa. */
+const SWEEP_GRACE_MS = 10 * 60_000
 const EDIT_LEASE_MS = 15 * 60_000
 const RELEASE_LEASE_MS = 60_000
 const LOCK_REASON = 'En edición desde Qomu'
@@ -762,6 +768,198 @@ async function pushMissing(
   }
 }
 
+interface TreeScan {
+  folders: db.FileFolder[]
+  files: db.FileMeta[]
+  links: db.DriveLink[]
+  folderByDrive: Map<string, db.FileFolder>
+  fileById: Map<string, db.FileMeta>
+  linkByDrive: Map<string, db.DriveLink>
+  seenFolders: Set<string>
+  seenFiles: Set<string>
+  imports: DriveFile[]
+  pulls: DriveFile[]
+  errors: string[]
+  explored: number
+  fixes: number
+  complete: boolean
+}
+
+/** Recorre una carpeta de Drive y alinea metadatos, papelera y presencia. */
+async function scanFolder(
+  env: Env,
+  connection: db.DriveConnection,
+  token: string,
+  driveFolderId: string,
+  localParentId: string | null,
+  state: TreeScan,
+  depth = 0,
+): Promise<void> {
+  if (!state.complete) return
+  if (depth > MAX_FOLDER_DEPTH || state.explored >= SCAN_FOLDER_LIMIT) {
+    state.complete = false
+    return
+  }
+  state.explored += 1
+  let children: DriveFile[]
+  try {
+    children = await listChildren(token, driveFolderId)
+  } catch (error) {
+    state.errors.push(describe(error))
+    state.complete = false
+    return
+  }
+
+  const workspaceId = connection.workspaceId
+  const fix = (): boolean => {
+    if (state.fixes >= SCAN_UPDATE_LIMIT) {
+      state.complete = false
+      return false
+    }
+    state.fixes += 1
+    return true
+  }
+  for (const child of children) {
+    if (child.trashed || child.appProperties?.qomuDeleted === '1') continue
+    const kind = driveKindOf(child.mimeType)
+
+    if (kind === 'folder') {
+      let local = state.folderByDrive.get(child.id)
+      if (!local) {
+        const matched = await db.findUnlinkedFolder(env, workspaceId, localParentId, child.name)
+        if (matched) {
+          if (!fix()) return
+          await db.setFolderDriveId(env, workspaceId, matched.id, child.id)
+          local = { ...matched, driveFolderId: child.id }
+        } else {
+          if (!fix()) return
+          local = await db.insertFolder(env, {
+            id: crypto.randomUUID().replace(/-/g, ''),
+            workspace_id: workspaceId,
+            name: child.name,
+            parent_id: localParentId,
+            created_by: connection.connectedBy,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            drive_folder_id: child.id,
+          })
+        }
+        state.folderByDrive.set(child.id, local)
+        state.folders.push(local)
+      } else if (
+        local.name !== child.name ||
+        (local.parentId ?? null) !== (localParentId ?? null)
+      ) {
+        if (!fix()) return
+        await db.updateFolder(env, workspaceId, local.id, {
+          name: child.name,
+          parent_id: localParentId,
+          updated_at: new Date().toISOString(),
+        })
+        local.name = child.name
+        local.parentId = localParentId
+      }
+      state.seenFolders.add(child.id)
+      await scanFolder(env, connection, token, child.id, local.id, state, depth + 1)
+      continue
+    }
+
+    state.seenFiles.add(child.id)
+    const link = state.linkByDrive.get(child.id)
+    if (!link) {
+      state.imports.push(child)
+      continue
+    }
+    const local = state.fileById.get(link.fileId)
+    if (!local) continue
+    const name = qomuName(child.name, kind)
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    if (local.trashedAt) patch.trashed_at = null
+    if (local.name !== name) patch.name = name
+    if ((local.folderId ?? null) !== (localParentId ?? null)) patch.folder_id = localParentId
+    if (Object.keys(patch).length > 1) {
+      if (!fix()) return
+      await db.updateFile(env, workspaceId, local.id, patch)
+      local.trashedAt = null
+      local.name = name
+      local.folderId = localParentId
+    }
+    if (Number(child.version) !== link.baseDriveVersion) state.pulls.push(child)
+  }
+}
+
+/**
+ * Reconciliación completa: el feed de cambios puede perderse estados
+ * antiguos (papelera, archivos movidos fuera, elementos creados antes de
+ * conectar Drive). Recorre el árbol entero y corrige ambos lados.
+ */
+async function reconcileTree(
+  env: Env,
+  connection: db.DriveConnection,
+  token: string,
+  summary: SyncSummary,
+): Promise<void> {
+  const workspaceId = connection.workspaceId
+  const [folders, files, links] = await Promise.all([
+    db.listFolders(env, workspaceId),
+    db.listFiles(env, workspaceId),
+    db.listDriveLinks(env, workspaceId),
+  ])
+  const state: TreeScan = {
+    folders,
+    files,
+    links,
+    folderByDrive: new Map(
+      folders.filter((folder) => folder.driveFolderId).map((folder) => [folder.driveFolderId!, folder]),
+    ),
+    fileById: new Map(files.map((file) => [file.id, file])),
+    linkByDrive: new Map(links.map((link) => [link.driveFileId, link])),
+    seenFolders: new Set(),
+    seenFiles: new Set(),
+    imports: [],
+    pulls: [],
+    errors: [],
+    explored: 0,
+    fixes: 0,
+    complete: true,
+  }
+
+  await scanFolder(env, connection, token, connection.rootFolderId, null, state, 0)
+
+  // Solo se retira lo que no aparece si el recorrido terminó completo.
+  if (state.complete) {
+    const now = Date.now()
+    for (const folder of state.folders) {
+      if (!folder.driveFolderId || state.seenFolders.has(folder.driveFolderId)) continue
+      if (now - Date.parse(folder.updatedAt) < SWEEP_GRACE_MS) continue
+      await removeLocalFolder(env, workspaceId, folder.id)
+    }
+    for (const link of state.links) {
+      if (state.seenFiles.has(link.driveFileId)) continue
+      if (now - Date.parse(link.lastSyncAt) < SWEEP_GRACE_MS) continue
+      const local = state.fileById.get(link.fileId)
+      if (local && !local.trashedAt) await mirrorRemoval(env, workspaceId, link.fileId)
+      else await db.deleteDriveLink(env, workspaceId, link.fileId)
+    }
+  }
+
+  const options: PullOptions = { token, connection, folders: new Map(), budget: { used: 0 } }
+  let touched = 0
+  for (const list of [state.imports, state.pulls]) {
+    for (const file of list) {
+      if (touched >= RECONCILE_PULL_LIMIT) break
+      try {
+        await pullOne(env, file, options)
+        summary.pulled += 1
+        touched += 1
+      } catch (error) {
+        state.errors.push(`${file.name}: ${describe(error)}`)
+      }
+    }
+  }
+  summary.errors.push(...state.errors)
+}
+
 export async function syncWorkspace(env: Env, workspaceId: string): Promise<SyncSummary> {
   const summary = emptySummary()
   const connection = await db.getDriveConnection(env, workspaceId)
@@ -781,6 +979,7 @@ export async function syncWorkspace(env: Env, workspaceId: string): Promise<Sync
     // termine el recorrido de cambios de Drive.
     await pushLocal(env, connection, token, summary)
     await pullChanges(env, connection, token, summary)
+    await reconcileTree(env, connection, token, summary)
     await db.updateDriveConnection(env, workspaceId, {
       last_sync_at: new Date().toISOString(),
       last_error: summary.errors[0] ?? null,
