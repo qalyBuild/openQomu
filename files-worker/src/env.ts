@@ -11,6 +11,12 @@ export interface Env {
   /** Secreto para firmar las URLs temporales de descarga. */
   FILE_URL_SECRET: string
   FILES_ALLOWED_ORIGINS?: string
+  /** Backend Supabase (opcional). Si está configurado, tiene prioridad sobre S3. */
+  SUPABASE_URL?: string
+  /** Service role: el Worker es el único que toca tablas y bucket. */
+  SUPABASE_SERVICE_ROLE_KEY?: string
+  /** Secreto para resincronizar miembros desde Firestore a Supabase. */
+  ADMIN_SYNC_SECRET?: string
 }
 
 /** Vida de las URLs firmadas de descarga. */

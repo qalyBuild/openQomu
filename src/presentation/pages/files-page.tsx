@@ -101,13 +101,15 @@ const FILTER_LABELS: Record<Filter, string> = {
   other: 'archivos de otro tipo',
 }
 
-type StorageBackend = 'firestore' | 'storage' | 's3'
+type StorageBackend = 'firestore' | 'storage' | 's3' | 'supabase'
 const STORAGE_BACKEND: StorageBackend =
   import.meta.env.VITE_FILE_STORAGE === 'storage'
     ? 'storage'
     : import.meta.env.VITE_FILE_STORAGE === 's3'
       ? 's3'
-      : 'firestore'
+      : import.meta.env.VITE_FILE_STORAGE === 'supabase'
+        ? 'supabase'
+        : 'firestore'
 const FREE_STORAGE = STORAGE_BACKEND === 'firestore'
 const UPLOAD_LIMIT = FREE_STORAGE ? FREE_FILE_SIZE_LIMIT : MAX_FILE_SIZE
 const STORAGE_LABEL =
@@ -115,7 +117,9 @@ const STORAGE_LABEL =
     ? 'Firestore · gratis'
     : STORAGE_BACKEND === 's3'
       ? 'almacenamiento S3 · gratis'
-      : 'Firebase Storage · Blaze'
+      : STORAGE_BACKEND === 'supabase'
+        ? 'Supabase · Worker'
+        : 'Firebase Storage · Blaze'
 
 function filterFor(file: FileMeta): Exclude<Filter, 'all'> {
   if (isImageFile(file)) return 'images'

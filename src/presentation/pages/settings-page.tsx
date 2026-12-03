@@ -88,7 +88,9 @@ export function SettingsPage() {
       ? 'storage'
       : import.meta.env.VITE_FILE_STORAGE === 's3'
         ? 's3'
-        : 'firestore'
+        : import.meta.env.VITE_FILE_STORAGE === 'supabase'
+          ? 'supabase'
+          : 'firestore'
   const freeStorage = storageBackend === 'firestore'
   const allFiles = [...files, ...trashedFiles]
   const usedBytes = allFiles.reduce(

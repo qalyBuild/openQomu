@@ -61,3 +61,6 @@ dist-mobile/
 
 # mez: salida generada del grafo
 graphify-out/
+
+# Supabase CLI
+supabase/.temp/

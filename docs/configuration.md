@@ -21,7 +21,7 @@ Vite inlines `VITE_*` values into the bundle. They are public: never put a secre
 | `VITE_DEMO_MODE` | `false` | Forces local mode even with Firebase configured. |
 | `VITE_DEMO_AUTO` | `false` | In demo mode, enters the workspace directly on `/`. |
 | `VITE_USE_FIREBASE_EMULATORS` | `false` | Connects Auth, Firestore and Storage to local emulators. |
-| `VITE_FILE_STORAGE` | `firestore` | File backend: `firestore`, `storage` or `s3`. |
+| `VITE_FILE_STORAGE` | `firestore` | File backend: `firestore`, `storage`, `s3` or `supabase`. |
 | `VITE_FILES_URL` | empty | File Worker URL. Required for `s3`. |
 | `VITE_PUSH_URL` | empty | Push Worker URL (`/notify`). Optional. |
 | `VITE_MCP_URL` | empty | MCP server URL. Optional; hides the AI setup when empty. |
@@ -40,6 +40,7 @@ All six `VITE_FIREBASE_*` values are required together. With a partial configura
 | `firestore` | Firestore document | 700 KB per file | None (Spark plan) |
 | `storage` | Firebase Storage | 25 MB per file | Blaze plan, `storage.rules` |
 | `s3` | S3-compatible bucket via Worker | 25 MB per file | `files-worker` deployed |
+| `supabase` | Supabase tables + `files` bucket via Worker | 25 MB per file | `files-worker` deployed, migrations applied |
 
 ## Native app
 

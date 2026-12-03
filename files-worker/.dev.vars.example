@@ -12,6 +12,13 @@ S3_BUCKET=
 S3_ACCESS_KEY_ID=
 S3_SECRET_ACCESS_KEY=
 
+# Backend Supabase (opcional; si está configurado tiene prioridad sobre S3).
+# Aplica antes supabase/migrations y usa la URL del proyecto y su service role.
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+# Cadena aleatoria larga; autoriza la resincronización de miembros.
+ADMIN_SYNC_SECRET=
+
 # Cadena aleatoria larga; firma las URLs temporales de descarga.
 FILE_URL_SECRET=cambia-este-valor-en-produccion
 

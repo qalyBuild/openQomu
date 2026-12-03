@@ -113,7 +113,9 @@ Without build args the image serves the local mode. `docker-compose.yml` shows t
 
 ## 5. File Worker (optional)
 
-Needed only with `VITE_FILE_STORAGE=s3`. It stores binaries in any S3-compatible service and returns signed URLs.
+Needed only with `VITE_FILE_STORAGE=s3` or `VITE_FILE_STORAGE=supabase`. In S3 mode it stores binaries in any S3-compatible service; in Supabase mode, metadata and binaries live in your Supabase project. Both return signed URLs.
+
+### S3 backend
 
 ```bash
 cd files-worker
@@ -131,6 +133,21 @@ npm run deploy
 ```
 
 Then in the app build: `VITE_FILE_STORAGE=s3` and `VITE_FILES_URL=https://<worker-host>`.
+
+### Supabase backend
+
+1. Apply the `supabase/migrations` on your project (SQL editor or `supabase db push`). They create `workspace_members`, `files`, `file_folders` and the private `files` bucket.
+2. Set the secrets:
+
+```bash
+npx wrangler secret put SUPABASE_URL              # https://<ref>.supabase.co
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+npx wrangler secret put ADMIN_SYNC_SECRET         # long random string
+npm run deploy
+```
+
+3. Build the app with `VITE_FILE_STORAGE=supabase` and `VITE_FILES_URL=https://<worker-host>`.
+4. Sync workspace membership to `workspace_members` with `POST /admin/members` (`x-admin-secret`) whenever members change; the Worker validates against that table.
 
 Alternatives without a Worker: `VITE_FILE_STORAGE=firestore` (small files, ≤700 KB) or `VITE_FILE_STORAGE=storage` with Firebase Storage (Blaze plan).
 
