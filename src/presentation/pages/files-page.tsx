@@ -24,6 +24,7 @@ import {
   Loader2,
   MoreHorizontal,
   Pencil,
+  RefreshCw,
   RotateCcw,
   Search,
   Trash2,
@@ -216,6 +217,7 @@ export function FilesPage() {
     uid,
     role,
     loading,
+    refreshFiles,
   } = useWorkspaceData()
   const { session } = useAuth()
   const container = useContainer()
@@ -247,6 +249,9 @@ export function FilesPage() {
   const [trashTarget, setTrashTarget] = useState<FileMeta | null>(null)
   const [purgeTarget, setPurgeTarget] = useState<FileMeta | null>(null)
   const [emptyTrashOpen, setEmptyTrashOpen] = useState(false)
+  const drive = container.drive
+  const [driveConnected, setDriveConnected] = useState(false)
+  const [driveSyncing, setDriveSyncing] = useState(false)
 
   // Renueva el candado mientras el documento está abierto. El Worker lo
   // libera al caducar si el navegador se cierra sin ejecutar la limpieza.
@@ -267,6 +272,25 @@ export function FilesPage() {
         .catch(() => undefined)
     }
   }, [container, linkedEditorId, workspace.id])
+
+  useEffect(() => {
+    if (!drive) {
+      setDriveConnected(false)
+      return
+    }
+    let active = true
+    drive
+      .status(workspace.id)
+      .then((status) => {
+        if (active) setDriveConnected(Boolean(status.connected))
+      })
+      .catch(() => {
+        if (active) setDriveConnected(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [drive, workspace.id])
   const [folderDialog, setFolderDialog] = useState<
     { mode: 'create'; parentId: string | null } | { mode: 'rename'; folder: FileFolder } | null
   >(null)
@@ -463,6 +487,25 @@ export function FilesPage() {
       toast.success('Archivo movido a la carpeta.')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo mover el archivo.')
+    }
+  }
+
+  const syncDrive = async () => {
+    if (!drive || driveSyncing) return
+    setDriveSyncing(true)
+    try {
+      const summary = await drive.sync(workspace.id)
+      const detail = summary.errors[0] ? ` Aviso: ${summary.errors[0]}` : ''
+      toast.success(
+        `Sincronizado: ${summary.pulled} bajados, ${summary.pushed} subidos, ${summary.conflicts} conflictos.${detail}`,
+      )
+      await refreshFiles()
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'No se pudo sincronizar con Drive.',
+      )
+    } finally {
+      setDriveSyncing(false)
     }
   }
 
@@ -1151,6 +1194,22 @@ export function FilesPage() {
                   if (event.target.files) void upload(event.target.files)
                 }}
               />
+              {driveConnected && (
+                <Button
+                  variant="outline"
+                  className="h-9 gap-1.5 sm:h-8"
+                  onClick={() => void syncDrive()}
+                  disabled={driveSyncing || uploading}
+                  title="Sincronizar ahora con Google Drive"
+                >
+                  {driveSyncing ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-4" />
+                  )}
+                  Sincronizar Drive
+                </Button>
+              )}
               {view === 'trash' && (
                 <Button
                   variant="destructive"
