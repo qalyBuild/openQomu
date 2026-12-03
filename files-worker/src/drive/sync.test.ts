@@ -124,4 +124,85 @@ describe('candado de edición de Drive', () => {
     expect(lease).toEqual(noLease)
     expect(google.setContentRestriction).not.toHaveBeenCalled()
   })
+
+  it('manda a la papelera la copia de un archivo eliminado en Drive', async () => {
+    vi.mocked(db.getDriveLinkByDriveId).mockResolvedValue({
+      workspaceId,
+      fileId,
+      driveFileId,
+      driveKind: 'doc',
+      driveVersion: 1,
+      driveRevisionId: null,
+      baseHash: '',
+      baseDriveVersion: 1,
+      lastSyncAt: '',
+      lastDirection: 'pull',
+      conflictOf: null,
+    })
+    vi.mocked(google.listChanges).mockResolvedValue({
+      changes: [{ fileId: driveFileId, removed: true }],
+      nextPageToken: 'next',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.updateFile).toHaveBeenCalledWith(env, workspaceId, fileId, {
+      trashed_at: '2026-11-19T12:00:00.000Z',
+      drive_id: null,
+      read_only: false,
+    })
+    expect(db.deleteDriveLink).toHaveBeenCalledWith(env, workspaceId, fileId)
+  })
+
+  it('manda a la papelera la copia cuando el archivo sale de la carpeta', async () => {
+    const link = {
+      workspaceId,
+      fileId,
+      driveFileId,
+      driveKind: 'binary' as const,
+      driveVersion: 3,
+      driveRevisionId: null,
+      baseHash: '',
+      baseDriveVersion: 3,
+      lastSyncAt: '',
+      lastDirection: 'pull' as const,
+      conflictOf: null,
+    }
+    vi.mocked(db.getDriveLinkByDriveId).mockResolvedValue(link)
+    vi.mocked(db.findFolderByDriveId).mockResolvedValue(null)
+    vi.mocked(google.getFile).mockResolvedValue({
+      id: 'fuera',
+      name: 'Fuera de Qaly',
+      mimeType: 'application/vnd.google-apps.folder',
+      parents: undefined,
+    })
+    vi.mocked(google.listChanges).mockResolvedValue({
+      changes: [
+        {
+          fileId: driveFileId,
+          file: {
+            id: driveFileId,
+            name: 'poster.pdf',
+            mimeType: 'application/pdf',
+            parents: ['fuera'],
+            trashed: false,
+            version: '4',
+          },
+        },
+      ],
+      nextPageToken: 'next',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.updateFile).toHaveBeenCalledWith(env, workspaceId, fileId, {
+      trashed_at: '2026-11-19T12:00:00.000Z',
+      drive_id: null,
+      read_only: false,
+    })
+    expect(db.deleteDriveLink).toHaveBeenCalledWith(env, workspaceId, fileId)
+    expect(db.putObject).not.toHaveBeenCalled()
+  })
 })
