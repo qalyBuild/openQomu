@@ -41,12 +41,16 @@ import {
 import { DocxShapeError } from './drive/docx'
 import {
   createFileInDrive,
+  createFolderInDrive,
   lockDriveFile,
   readLinkedText,
   runDriveCycle,
   syncWorkspace,
   trashDriveFile,
+  trashDriveFolder,
   unlockDriveFile,
+  updateFileInDrive,
+  updateFolderInDrive,
   writeLinkedText,
 } from './drive/sync'
 
@@ -252,15 +256,26 @@ async function handleUpdateFile(
       trashedAt?: unknown
     }
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    const next = { name: file.name, folderId: file.folderId }
     if (body.name !== undefined) {
       const name = String(body.name).trim().slice(0, 120)
       if (!name) return text(env, request, 'El nombre no puede estar vacío.', 400)
       patch.name = name
+      next.name = name
     }
     if (body.folderId !== undefined) {
       patch.folder_id =
         typeof body.folderId === 'string' && ID.test(body.folderId) ? body.folderId : null
+      next.folderId = patch.folder_id as string | null
     }
+    // Primero Drive: si falla, Qomu no se queda desincronizado.
+    await updateFileInDrive(
+      env,
+      workspaceId,
+      fileId,
+      { name: file.name, folderId: file.folderId },
+      next,
+    )
     if (body.trashedAt !== undefined) {
       patch.trashed_at =
         body.trashedAt === null ? null : new Date(String(body.trashedAt)).toISOString()
@@ -419,6 +434,12 @@ async function handleCreateFolder(
       created_at: now,
       updated_at: now,
     })
+    try {
+      await createFolderInDrive(env, workspaceId, folder.id)
+    } catch (error) {
+      // La carpeta ya existe en Qomu; el sync la creará en Drive en otro ciclo.
+      console.error('[openqomu-drive] folder create', describeError(error))
+    }
     return json(env, request, { folder }, 201)
   } catch (error) {
     console.error('[openqomu-files] folder create', describeError(error))
@@ -435,20 +456,32 @@ async function handleUpdateFolder(
   const auth = await authorize(env, request, workspaceId)
   if (auth instanceof Response) return auth
   try {
-    if (!(await getFolder(env, workspaceId, folderId))) {
+    const current = await getFolder(env, workspaceId, folderId)
+    if (!current) {
       return text(env, request, 'La carpeta no existe.', 404)
     }
     const body = (await request.json()) as { name?: unknown; parentId?: unknown }
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    const next = { name: current.name, parentId: current.parentId }
     if (body.name !== undefined) {
       const name = folderName(body.name)
       if (!name) return text(env, request, 'El nombre no puede estar vacío.', 400)
       patch.name = name
+      next.name = name
     }
     if (body.parentId !== undefined) {
       patch.parent_id =
         typeof body.parentId === 'string' && ID.test(body.parentId) ? body.parentId : null
+      next.parentId = patch.parent_id as string | null
     }
+    // Primero Drive: si falla, Qomu no se queda desincronizado.
+    await updateFolderInDrive(
+      env,
+      workspaceId,
+      folderId,
+      { name: current.name, parentId: current.parentId },
+      next,
+    )
     const folder = await updateFolder(env, workspaceId, folderId, patch)
     return json(env, request, { folder })
   } catch (error) {
@@ -472,6 +505,7 @@ async function handleDeleteFolder(
     if (await folderHasContent(env, workspaceId, folderId)) {
       return text(env, request, 'Mueve o elimina el contenido antes de borrar la carpeta.', 409)
     }
+    await trashDriveFolder(env, workspaceId, folderId)
     await deleteFolderRow(env, workspaceId, folderId)
     return new Response(null, { status: 204, headers: cors(env, request) })
   } catch (error) {
