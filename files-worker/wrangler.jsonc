@@ -17,5 +17,8 @@
   },
   "dev": {
     "port": 8791
-  }
+  },
+  // Sincronización con Drive (opcional): descomenta el cron de un minuto
+  // cuando tengas GOOGLE_* y DRIVE_TOKEN_KEY configurados.
+  // "triggers": { "crons": ["* * * * *"] }
 }

@@ -4,7 +4,7 @@ import { verifyIdToken } from './firebase'
 import { getFileOwner, getMemberRole, isWorkspaceMember } from './firestore'
 import { cors, json, text } from './http'
 import { signFileUrl, verifyFileUrl } from './signed-url'
-import { handleSupabaseFetch, supabaseConfigured } from './supabase-routes'
+import { handleSupabaseFetch, runScheduledDriveCycle, supabaseConfigured } from './supabase-routes'
 
 const ROUTE = /^\/files\/([A-Za-z0-9_-]{1,150})\/([A-Za-z0-9_-]{1,150})(\/url)?$/
 
@@ -223,6 +223,15 @@ async function handleDelete(
 }
 
 export default {
+  /** Cron opcional: ejecuta el ciclo de Drive si hay Supabase configurado. */
+  async scheduled(_controller: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      runScheduledDriveCycle(env).catch((error) =>
+        console.error('[openqomu-drive] cron', error),
+      ),
+    )
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
 

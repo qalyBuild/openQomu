@@ -22,7 +22,8 @@ Vite incorpora los valores `VITE_*` al paquete. Son públicos: nunca pongas secr
 | `VITE_DEMO_AUTO` | `false` | En modo demo, entra directo al espacio al abrir `/`. |
 | `VITE_USE_FIREBASE_EMULATORS` | `false` | Conecta Auth, Firestore y Storage a los emuladores locales. |
 | `VITE_FILE_STORAGE` | `firestore` | Backend de archivos: `firestore`, `storage`, `s3` o `supabase`. |
-| `VITE_FILES_URL` | vacío | URL del Worker de archivos. Obligatoria con `s3`. |
+| `VITE_FILES_URL` | vacío | URL del Worker de archivos. Obligatoria con `s3` y `supabase`. |
+| `VITE_DRIVE_ENABLED` | `false` | Sincronización con Google Drive (solo backend `supabase`, requiere los secretos `GOOGLE_*` del Worker). |
 | `VITE_PUSH_URL` | vacío | URL del Worker de push (`/notify`). Opcional. |
 | `VITE_MCP_URL` | vacío | URL del servidor MCP. Opcional; oculta la configuración de IA cuando está vacía. |
 | `VITE_PUBLIC_APP_URL` | origen actual | URL pública para enlaces compartidos. Obligatoria en la app Android. |

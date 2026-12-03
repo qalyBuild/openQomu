@@ -245,6 +245,26 @@ export function FilesPage() {
   const [trashTarget, setTrashTarget] = useState<FileMeta | null>(null)
   const [purgeTarget, setPurgeTarget] = useState<FileMeta | null>(null)
   const [emptyTrashOpen, setEmptyTrashOpen] = useState(false)
+
+  // Renueva el candado mientras el documento está abierto. El Worker lo
+  // libera al caducar si el navegador se cierra sin ejecutar la limpieza.
+  const linkedEditorId = editorFile?.driveId && editorFile.id
+  useEffect(() => {
+    const drive = container.drive
+    if (!drive || !linkedEditorId) return
+    const editorId = crypto.randomUUID()
+    const renew = () => drive.lock(workspace.id, linkedEditorId, true, editorId).catch(() => undefined)
+    let pending = renew()
+    const timer = window.setInterval(() => {
+      pending = pending.then(renew)
+    }, 5 * 60_000)
+    return () => {
+      window.clearInterval(timer)
+      void pending
+        .then(() => drive.lock(workspace.id, linkedEditorId, false, editorId))
+        .catch(() => undefined)
+    }
+  }, [container, linkedEditorId, workspace.id])
   const [folderDialog, setFolderDialog] = useState<
     { mode: 'create'; parentId: string | null } | { mode: 'rename'; folder: FileFolder } | null
   >(null)
@@ -1595,6 +1615,7 @@ export function FilesPage() {
                               </p>
                               <p className="mt-0.5 text-[0.72rem] text-muted-foreground">
                                 {formatBytes(file.size)} · {formatRelative(file.updatedAt)}
+                                {file.driveId ? ' · Drive' : ''}
                               </p>
                               {(query || showAllFiles) && folderName && (
                                 <p className="mt-0.5 truncate text-[0.7rem] text-muted-foreground">
@@ -1684,6 +1705,8 @@ export function FilesPage() {
                           <p className="mt-0.5 truncate text-[0.72rem] text-muted-foreground">
                             {fileKindLabel(file)} · {formatBytes(file.size)} ·{' '}
                             {formatRelative(file.updatedAt)}
+                            {file.driveId ? ' · Drive' : ''}
+                            {file.readOnly ? ' · solo lectura' : ''}
                             {folderName ? ` · ${folderName}` : ''}
                           </p>
                         </button>

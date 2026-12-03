@@ -149,6 +149,17 @@ npm run deploy
 3. Build the app with `VITE_FILE_STORAGE=supabase` and `VITE_FILES_URL=https://<worker-host>`.
 4. Sync workspace membership to `workspace_members` with `POST /admin/members` (`x-admin-secret`) whenever members change; the Worker validates against that table.
 
+### Google Drive (optional)
+
+With `VITE_DRIVE_ENABLED=true` and the Supabase backend, a workspace can sync with a Drive folder:
+
+1. Create a **web** OAuth client in Google Cloud with redirect `https://<worker-host>/drive/callback` and the `https://www.googleapis.com/auth/drive` scope.
+2. Set the Worker secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `DRIVE_TOKEN_KEY` (32 bytes, base64) and `DRIVE_APP_URL` (app origin to return to after authorizing).
+3. Enable the Worker cron (every minute) for the sync cycle in `files-worker/wrangler.jsonc` (`triggers.crons`), or call `POST /admin/drive/tick` with `x-admin-secret`.
+4. In Settings → Storage, connect Drive and set the root folder.
+
+The sync never overwrites blindly: if both sides changed, it keeps a copy with a conflict suffix. Docs and docx are edited from openQomu; Sheets, Slides and binaries are read-only.
+
 Alternatives without a Worker: `VITE_FILE_STORAGE=firestore` (small files, ≤700 KB) or `VITE_FILE_STORAGE=storage` with Firebase Storage (Blaze plan).
 
 ## 6. Push Worker (optional)

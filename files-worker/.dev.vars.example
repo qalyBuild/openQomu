@@ -16,8 +16,17 @@ S3_SECRET_ACCESS_KEY=
 # Aplica antes supabase/migrations y usa la URL del proyecto y su service role.
 SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
-# Cadena aleatoria larga; autoriza la resincronización de miembros.
+# Cadena aleatoria larga; autoriza la resincronización de miembros y firma el estado de OAuth.
 ADMIN_SYNC_SECRET=
+
+# Google Drive (opcional). Sin todos estos, el sync queda desactivado.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=https://<host-del-worker>/drive/callback
+# 32 bytes aleatorios en base64: cifra el refresh token de Drive.
+DRIVE_TOKEN_KEY=
+# Origen de la app al que se vuelve tras autorizar.
+DRIVE_APP_URL=
 
 # Cadena aleatoria larga; firma las URLs temporales de descarga.
 FILE_URL_SECRET=cambia-este-valor-en-produccion

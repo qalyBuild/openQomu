@@ -83,6 +83,27 @@ npm run deploy
 3. Build the app with `VITE_FILE_STORAGE=supabase` and `VITE_FILES_URL=https://<your-worker-host>`.
 4. Sync workspace membership from Firestore to `workspace_members` with `POST /admin/members` (`x-admin-secret`) whenever members change; the Worker checks membership against that table.
 
+## Google Drive sync (optional)
+
+Drive sync extends the Supabase backend; it is disabled until every secret exists.
+
+1. Create a **web** OAuth client in Google Cloud with redirect `https://<worker-host>/drive/callback` and the `https://www.googleapis.com/auth/drive` scope.
+2. Set the secrets:
+
+```bash
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+npx wrangler secret put GOOGLE_REDIRECT_URI     # https://<worker-host>/drive/callback
+npx wrangler secret put DRIVE_TOKEN_KEY         # 32 random bytes, base64
+npx wrangler secret put DRIVE_APP_URL           # app origin, e.g. https://app.example.com
+npm run deploy
+```
+
+3. Enable the per-minute cron in `wrangler.jsonc` (`"triggers": { "crons": ["* * * * *"] }`) so the sync cycle runs, or call `POST /admin/drive/tick` with `x-admin-secret`.
+4. Build the app with `VITE_DRIVE_ENABLED=true`, connect Drive in Settings → Storage and set the root folder.
+
+Files mirror to Drive; Sheets, Slides and binaries stay read-only and Google Docs/docx are edited from openQomu.
+
 ## Local development
 
 Copy `.dev.vars.example` to `.dev.vars`, fill the values and run:
