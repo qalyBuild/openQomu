@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select'
 import { defaultTaskColumnId, type Board, type Task } from '@/domain/entities/kanban'
 import type { Workspace } from '@/domain/entities/identity'
+import { ensureAttachmentsFolder } from '@/domain/services/attachment-folder-service'
 import { useContainer } from '@/app/auth-provider'
 import { useWorkspaceData } from '@/app/workspace-data-provider'
 import { useWorkspaces } from '@/app/workspaces-provider'
@@ -123,6 +124,11 @@ export function TaskTransferDialog({
     }
     const files = await container.files.list(sourceWorkspace.id)
     const ids: string[] = []
+    const folderId = await ensureAttachmentsFolder(
+      container.fileFolders,
+      targetWorkspaceId,
+      uid,
+    )
     for (const attachmentId of task.attachmentIds) {
       const file = files.find((item) => item.id === attachmentId)
       if (!file) continue
@@ -136,6 +142,7 @@ export function TaskTransferDialog({
           data: blob,
         },
         uid,
+        { folderId },
       )
       ids.push(copy.id)
       createdIds.push(copy.id)

@@ -17,6 +17,7 @@ import { isDependentsColumn, isReviewColumn } from '@/domain/entities/kanban'
 import { useAuth, useContainer } from '@/app/auth-provider'
 import { useWorkspaceData } from '@/app/workspace-data-provider'
 import { formatBytes } from '@/domain/services/file-service'
+import { ensureAttachmentsFolder } from '@/domain/services/attachment-folder-service'
 
 /** Devuelve la tarea a trabajo con el motivo documentado por el revisor. */
 export function RejectReviewDialog({
@@ -57,11 +58,17 @@ export function RejectReviewDialog({
     setSubmitting(true)
     try {
       const uploaded: string[] = []
+      const folderId = await ensureAttachmentsFolder(
+        container.fileFolders,
+        workspace.id,
+        session.id,
+      )
       for (const file of files) {
         const meta = await container.files.upload(
           workspace.id,
           { name: file.name, size: file.size, contentType: file.type, data: file },
           session.id,
+          { folderId },
         )
         uploaded.push(meta.id)
       }

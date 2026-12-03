@@ -16,6 +16,7 @@ import type { Message } from '@/domain/entities/chat'
 import type { Member } from '@/domain/entities/identity'
 import { excerpt, normalizeSearchText } from '@/domain/services/message-service'
 import { formatBytes, isImageFile, validateUpload } from '@/domain/services/file-service'
+import { ensureAttachmentsFolder } from '@/domain/services/attachment-folder-service'
 import { useAuth, useContainer } from '@/app/auth-provider'
 import { useWorkspaceData } from '@/app/workspace-data-provider'
 import { EmojiPicker } from '@/presentation/components/common/emoji-picker'
@@ -254,6 +255,11 @@ export function MessageComposer({
         setUploading(true)
         setProgress(0)
         try {
+          const folderId = await ensureAttachmentsFolder(
+            container.fileFolders,
+            workspace.id,
+            session.id,
+          )
           for (const item of attachments) {
             const meta = await container.files.upload(
               workspace.id,
@@ -264,7 +270,7 @@ export function MessageComposer({
                 data: item.file,
               },
               session.id,
-              { onProgress: setProgress },
+              { folderId, onProgress: setProgress },
             )
             attachmentIds.push(meta.id)
           }
