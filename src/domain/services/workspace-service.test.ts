@@ -7,7 +7,9 @@ import {
   createInviteCode,
   initials,
   isInviteExpired,
+  isValidEmail,
   normalizeChannelName,
+  normalizeEmail,
   slugify,
   validateWorkspaceName,
 } from './workspace-service'
@@ -44,6 +46,16 @@ describe('workspace-service', () => {
     expect(buildWorkspaceId('Espacio demo', 'AB12')).toBe('espacio-demo-ab12')
     expect(buildWorkspaceId('✨', 'x')).toBe('openqomu-x')
     expect(buildWorkspaceId('Diseño', 'AB12')).toBe('diseño-ab12')
+  })
+
+  it('normaliza y valida correos de invitación', () => {
+    expect(normalizeEmail('  Mali@Example.COM ')).toBe('mali@example.com')
+    expect(isValidEmail('mali@example.com')).toBe(true)
+    expect(isValidEmail('Mali@Example.com')).toBe(true)
+    expect(isValidEmail('sin-arroba')).toBe(false)
+    expect(isValidEmail('a@b')).toBe(false)
+    expect(isValidEmail('a b@c.com')).toBe(false)
+    expect(isValidEmail('')).toBe(false)
   })
 
   it('genera códigos de invitación legibles y deterministas con rng', () => {

@@ -5,12 +5,13 @@ import type {
   Unsubscribe,
   WorkspaceRepository,
 } from '@/domain/ports'
-import type { Invite, Member, Role, Workspace } from '@/domain/entities/identity'
+import type { AccessInvite, Invite, Member, Role, Workspace } from '@/domain/entities/identity'
 import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors'
 import {
   buildWorkspaceId,
   createInvite,
   isInviteExpired,
+  normalizeEmail,
   pickWorkspaceIcon,
   validateWorkspaceName,
 } from '@/domain/services/workspace-service'
@@ -25,6 +26,7 @@ import {
 } from './selectors'
 
 export class DemoWorkspaceRepository implements WorkspaceRepository {
+  private accessInvites = new Map<string, AccessInvite>()
   private readonly store: DemoStore
 
   constructor(store: DemoStore) {
@@ -221,9 +223,10 @@ export class DemoWorkspaceRepository implements WorkspaceRepository {
         workspace.memberIds = workspace.memberIds.filter((candidate) => candidate !== uid)
       }
     })
+    if (member.email) this.accessInvites.delete(normalizeEmail(member.email))
   }
 
-  async createInvite(workspaceId: string, createdBy: string): Promise<Invite> {
+  async createInvite(workspaceId: string, createdBy: string, email?: string): Promise<Invite> {
     this.requireWorkspace(workspaceId)
     let invite = createInvite(workspaceId, createdBy)
     let attempts = 0
@@ -234,6 +237,18 @@ export class DemoWorkspaceRepository implements WorkspaceRepository {
     this.store.commit((draft) => {
       draft.invites[invite.code] = invite
     })
+    if (email) {
+      const normalized = normalizeEmail(email)
+      this.accessInvites.set(normalized, {
+        email: normalized,
+        workspaceId: invite.workspaceId,
+        code: invite.code,
+        createdBy: invite.createdBy,
+        createdAt: invite.createdAt,
+        expiresAt: invite.expiresAt,
+        expiresAtMs: new Date(invite.expiresAt).getTime(),
+      })
+    }
     return invite
   }
 
@@ -252,10 +267,23 @@ export class DemoWorkspaceRepository implements WorkspaceRepository {
     return this.store.getState().invites[code.toUpperCase()] ?? null
   }
 
+  async getAccessInvite(email: string): Promise<AccessInvite | null> {
+    const access = this.accessInvites.get(normalizeEmail(email))
+    return access && this.store.getState().invites[access.code] ? access : null
+  }
+
+  async deleteAccessInvite(email: string): Promise<void> {
+    this.accessInvites.delete(normalizeEmail(email))
+  }
+
   async acceptInvite(code: string, user: SessionUser): Promise<Workspace> {
     const invite = await this.getInvite(code)
     if (!invite) throw new ValidationError('La invitación no existe.')
     if (isInviteExpired(invite)) throw new ValidationError('La invitación ha caducado.')
+    const bound = [...this.accessInvites.values()].find((item) => item.code === invite.code)
+    if (bound && bound.email !== normalizeEmail(user.email)) {
+      throw new ValidationError('Esta invitación está dirigida a otro correo.')
+    }
     const workspace = this.requireWorkspace(invite.workspaceId)
     const existing = getMembership(this.store.getState(), workspace.id, user.id)
     if (existing) return workspace

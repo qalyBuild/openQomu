@@ -20,7 +20,7 @@ La web pública se mantiene en [openQomu-web](https://github.com/qalyBuild/openQ
 - **Tableros Kanban** con arrastrar y soltar, prioridades, etiquetas, dependencias, responsables y flujo de revisión.
 - **Documentos** con editor de texto enriquecido y autoguardado.
 - **Biblioteca de archivos** con carpetas, búsqueda, favoritos, papelera y almacenamiento configurable.
-- **Espacios e invitaciones** con enlaces que caducan y permisos por rol.
+- **Espacios e invitaciones** con enlaces que caducan y permisos por rol, más un modo de instancia cerrada solo con invitación por correo.
 - **Panel** con métricas de actividad y carga de trabajo.
 - **Modo local** sin servidores: los datos viven en `localStorage` e `IndexedDB`.
 - **App Android** con Capacitor, distribuida por tu propio canal de publicación.

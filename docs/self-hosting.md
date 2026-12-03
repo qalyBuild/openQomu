@@ -74,6 +74,15 @@ Rules tests run against the emulator suite and never touch a real project:
 npm run test:rules
 ```
 
+## Closed instance (optional)
+
+By default, anyone signed in can create their workspace and join with a code. A closed instance only admits accounts invited by email.
+
+1. Build with `VITE_ACCESS_MODE=invite_only`: the app hides onboarding and shows an access panel.
+2. Create the Firestore document `config/access` with `{ mode: 'invite_only' }`. The rules read it to block workspace creation and require email-bound invites. **Without that document the instance stays open** no matter what the build says: it is the real boundary.
+3. Create the initial workspace from the Firebase console (`workspaces/{id}` and its `members/{uid}` with role `owner`): the closed app cannot create workspaces.
+4. Invite from the Members page: in closed mode, every invite is bound to the invitee's email (`accessInvites/{email}`). Signing in with that email enters automatically; without an invite there is no way in, and an expelled member loses their invite.
+
 ## 3. Static hosting
 
 The build output is a static bundle with client-side routing. Any host that serves `index.html` for unknown paths works.

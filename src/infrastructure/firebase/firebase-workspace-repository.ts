@@ -21,12 +21,13 @@ import type {
   Unsubscribe,
   WorkspaceRepository,
 } from '@/domain/ports'
-import type { Invite, Member, Role, Workspace } from '@/domain/entities/identity'
+import type { AccessInvite, Invite, Member, Role, Workspace } from '@/domain/entities/identity'
 import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors'
 import {
   buildWorkspaceId,
   createInvite,
   isInviteExpired,
+  normalizeEmail,
   pickWorkspaceIcon,
   validateWorkspaceName,
 } from '@/domain/services/workspace-service'
@@ -259,26 +260,43 @@ export class FirebaseWorkspaceRepository implements WorkspaceRepository {
     if (workspace.ownerId === uid) {
       throw new ConflictError('El propietario no puede salir sin transferir la propiedad.')
     }
+    const memberSnapshot = await getDoc(memberRef(workspaceId, uid))
+    const memberEmail = memberSnapshot.exists() ? String(memberSnapshot.data().email ?? '') : ''
     const batch = writeBatch(db())
     batch.delete(memberRef(workspaceId, uid))
     batch.update(workspaceRef(workspaceId), { memberIds: arrayRemove(uid) })
     await batch.commit()
+    // Sin invitación viva, un miembro expulsado no puede volver a entrar.
+    if (memberEmail) await this.deleteAccessInvite(memberEmail).catch(() => {})
   }
 
-  async createInvite(workspaceId: string, createdBy: string): Promise<Invite> {
+  async createInvite(workspaceId: string, createdBy: string, email?: string): Promise<Invite> {
     let invite = createInvite(workspaceId, createdBy)
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const existing = await getDoc(doc(db(), 'invites', invite.code))
       if (!existing.exists()) break
       invite = createInvite(workspaceId, createdBy)
     }
+    const expiresAtMs = new Date(invite.expiresAt).getTime()
     await setDoc(doc(db(), 'invites', invite.code), {
       workspaceId: invite.workspaceId,
       createdBy: invite.createdBy,
       createdAt: invite.createdAt,
       expiresAt: invite.expiresAt,
-      expiresAtMs: new Date(invite.expiresAt).getTime(),
+      expiresAtMs,
     })
+    if (email) {
+      const normalized = normalizeEmail(email)
+      await setDoc(doc(db(), 'accessInvites', normalized), {
+        email: normalized,
+        workspaceId: invite.workspaceId,
+        code: invite.code,
+        createdBy: invite.createdBy,
+        createdAt: invite.createdAt,
+        expiresAt: invite.expiresAt,
+        expiresAtMs,
+      })
+    }
     return invite
   }
 
@@ -294,6 +312,29 @@ export class FirebaseWorkspaceRepository implements WorkspaceRepository {
   async getInvite(code: string): Promise<Invite | null> {
     const snapshot = await getDoc(doc(db(), 'invites', code.toUpperCase()))
     return snapshot.exists() ? mapInvite(snapshot.id, snapshot.data()) : null
+  }
+
+  async getAccessInvite(email: string): Promise<AccessInvite | null> {
+    const snapshot = await getDoc(doc(db(), 'accessInvites', normalizeEmail(email)))
+    if (!snapshot.exists()) return null
+    const data = snapshot.data()
+    const code = String(data.code ?? '')
+    const invite = code ? await this.getInvite(code) : null
+    if (!invite || invite.workspaceId !== data.workspaceId) return null
+    const expiresAtMs = Number(data.expiresAtMs ?? 0)
+    return {
+      email: normalizeEmail(String(data.email ?? email)),
+      workspaceId: String(data.workspaceId ?? ''),
+      code,
+      createdBy: String(data.createdBy ?? ''),
+      createdAt: String(data.createdAt ?? ''),
+      expiresAt: String(data.expiresAt ?? new Date(expiresAtMs).toISOString()),
+      expiresAtMs,
+    }
+  }
+
+  async deleteAccessInvite(email: string): Promise<void> {
+    await deleteDoc(doc(db(), 'accessInvites', normalizeEmail(email)))
   }
 
   async acceptInvite(code: string, user: SessionUser): Promise<Workspace> {

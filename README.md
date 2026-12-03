@@ -20,7 +20,7 @@ The public website is maintained in [openQomu-web](https://github.com/qalyBuild/
 - **Kanban boards** with drag and drop, priorities, labels, dependencies, assignments and a review workflow.
 - **Documents** with a rich text editor and autosave.
 - **File library** with folders, search, favorites, trash and configurable storage backends.
-- **Workspaces and invitations** with expiring links and role-based permissions.
+- **Workspaces and invitations** with expiring links and role-based permissions, plus an optional closed-instance mode gated by email invites.
 - **Dashboard** with activity and workload metrics.
 - **Local mode** that works without any server: data lives in `localStorage` and `IndexedDB`.
 - **Android app** built with Capacitor, distributed by your own release pipeline.

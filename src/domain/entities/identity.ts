@@ -47,6 +47,21 @@ export interface Invite {
   expiresAt: string
 }
 
+/**
+ * Invitación ligada a un correo: quien se autentique con él entra solo al
+ * espacio. El documento vive en `accessInvites/{email}` y solo lo lee su
+ * dueño o un administrador del espacio.
+ */
+export interface AccessInvite {
+  email: string
+  workspaceId: string
+  code: string
+  createdBy: string
+  createdAt: string
+  expiresAt: string
+  expiresAtMs: number
+}
+
 export const PRIORITY_META: Record<
   Priority,
   { label: string; color: string; badge: string }

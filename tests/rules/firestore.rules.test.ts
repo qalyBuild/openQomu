@@ -973,3 +973,163 @@ describe('push nativo', () => {
     await assertFails(getDoc(doc(dbFor(ALICE), 'pushOutbox', 'event-1')))
   })
 })
+
+describe('instancia cerrada (invite_only)', () => {
+  const CLOSED_WS = 'ws-closed'
+  const GUEST_EMAIL = 'invitada@example.com'
+  const CODE = 'CLOSEDCODE'
+
+  function dbEmailFor(uid: string, email: string) {
+    return testEnv.authenticatedContext(uid, { email, email_verified: true }).firestore()
+  }
+
+  async function seedClosedInstance() {
+    await seedWorkspace(ALICE, CLOSED_WS)
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore()
+      await setDoc(doc(db, 'config', 'access'), { mode: 'invite_only' })
+      await setDoc(doc(db, 'invites', CODE), {
+        workspaceId: CLOSED_WS,
+        createdBy: ALICE,
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(NOW + 86_400_000).toISOString(),
+        expiresAtMs: NOW + 86_400_000,
+      })
+      await setDoc(doc(db, 'accessInvites', GUEST_EMAIL), {
+        email: GUEST_EMAIL,
+        workspaceId: CLOSED_WS,
+        code: CODE,
+        createdBy: ALICE,
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(NOW + 86_400_000).toISOString(),
+        expiresAtMs: NOW + 86_400_000,
+      })
+    })
+  }
+
+  it('bloquea la creación de espacios y exige la invitación ligada al correo', async () => {
+    await seedClosedInstance()
+    const nueva = dbEmailFor('nueva', 'nueva@example.com')
+    await assertFails(
+      setDoc(doc(nueva, 'workspaces', 'ws-nueva'), {
+        name: 'No debía',
+        icon: '🚫',
+        description: '',
+        ownerId: 'nueva',
+        memberIds: ['nueva'],
+        createdAt: new Date().toISOString(),
+      }),
+    )
+
+    const memberDraft = (uid: string, email: string) => ({
+      uid,
+      role: 'member',
+      displayName: uid,
+      email,
+      photoURL: null,
+      joinedAt: new Date().toISOString(),
+      lastActiveAt: new Date().toISOString(),
+      inviteCode: CODE,
+    })
+
+    // El código válido no basta sin accessInvites/{correo}.
+    await assertFails(
+      setDoc(doc(dbEmailFor('otra', 'otra@example.com'), 'workspaces', CLOSED_WS, 'members', 'otra'),
+        memberDraft('otra', 'otra@example.com')),
+    )
+    // El correo invitado entra.
+    const guest = dbEmailFor('invitada', GUEST_EMAIL)
+    await assertSucceeds(
+      setDoc(doc(guest, 'workspaces', CLOSED_WS, 'members', 'invitada'),
+        memberDraft('invitada', GUEST_EMAIL)),
+    )
+    await assertSucceeds(
+      updateDoc(doc(guest, 'workspaces', CLOSED_WS), { memberIds: arrayUnion('invitada') }),
+    )
+    await assertSucceeds(getDoc(doc(guest, 'workspaces', CLOSED_WS)))
+  })
+
+  it('oculta los códigos sin sesión y protege las invitaciones por correo', async () => {
+    await seedClosedInstance()
+    const guest = dbEmailFor('invitada', GUEST_EMAIL)
+    const curioso = dbEmailFor('curioso', 'curioso@example.com')
+
+    // Sin sesión no se puede leer un código en instancia cerrada.
+    await assertFails(getDoc(doc(dbFor(), 'invites', CODE)))
+    // Con sesión sí (la validación del correo ocurre al crear el member).
+    await assertSucceeds(getDoc(doc(curioso, 'invites', CODE)))
+
+    // accessInvites: solo su dueño o un administrador del espacio.
+    await assertSucceeds(getDoc(doc(guest, 'accessInvites', GUEST_EMAIL)))
+    await assertFails(getDoc(doc(curioso, 'accessInvites', GUEST_EMAIL)))
+    await assertSucceeds(getDoc(doc(dbFor(ALICE), 'accessInvites', GUEST_EMAIL)))
+    await assertFails(getDocs(collection(guest, 'accessInvites')))
+
+    // La dueña puede borrar su invitación una vez dentro.
+    await assertSucceeds(deleteDoc(doc(guest, 'accessInvites', GUEST_EMAIL)))
+
+    // Solo un administrador crea invitaciones ligadas a otro correo.
+    await assertSucceeds(
+      setDoc(doc(dbFor(ALICE), 'accessInvites', 'nueva@example.com'), {
+        email: 'nueva@example.com',
+        workspaceId: CLOSED_WS,
+        code: CODE,
+        createdBy: ALICE,
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(NOW + 86_400_000).toISOString(),
+        expiresAtMs: NOW + 86_400_000,
+      }),
+    )
+    await assertFails(
+      setDoc(doc(dbFor(BOB), 'accessInvites', 'nueva2@example.com'), {
+        email: 'nueva2@example.com',
+        workspaceId: CLOSED_WS,
+        code: CODE,
+        createdBy: BOB,
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(NOW + 86_400_000).toISOString(),
+        expiresAtMs: NOW + 86_400_000,
+      }),
+    )
+  })
+
+  it('exige que el perfil declare el correo de la sesión', async () => {
+    const db = dbEmailFor('perfil', 'perfil@example.com')
+    await assertSucceeds(
+      setDoc(doc(db, 'users', 'perfil'), {
+        displayName: 'Perfil',
+        email: 'perfil@example.com',
+        photoURL: null,
+      }),
+    )
+    await assertFails(
+      setDoc(doc(dbEmailFor('impostor', 'impostor@example.com'), 'users', 'impostor'), {
+        displayName: 'Impostor',
+        email: 'victima@example.com',
+        photoURL: null,
+      }),
+    )
+  })
+
+  it('solo avanza la última lectura del canal y nadie rebobina la ajena', async () => {
+    await seedWorkspace()
+    const bob = dbFor(BOB)
+    const receipt = doc(bob, 'workspaces', WS, 'channels', 'ch-public', 'reads', BOB)
+    await assertFails(setDoc(receipt, { uid: BOB }))
+    await assertSucceeds(
+      setDoc(receipt, { uid: BOB, lastReadAt: '2026-12-01T10:00:00.000Z' }),
+    )
+    await assertFails(
+      updateDoc(receipt, { uid: BOB, lastReadAt: '2026-11-01T10:00:00.000Z' }),
+    )
+    await assertSucceeds(
+      updateDoc(receipt, { uid: BOB, lastReadAt: '2026-12-02T10:00:00.000Z' }),
+    )
+    await assertFails(
+      setDoc(doc(bob, 'workspaces', WS, 'channels', 'ch-public', 'reads', ALICE), {
+        uid: ALICE,
+        lastReadAt: '2026-12-01T10:00:00.000Z',
+      }),
+    )
+  })
+})

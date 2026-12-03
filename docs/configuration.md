@@ -11,6 +11,7 @@ Vite inlines `VITE_*` values into the bundle. They are public: never put a secre
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `VITE_PRODUCT_NAME` | `openQomu` | Visible product name. |
+| `VITE_ACCESS_MODE` | `open` | Access mode: `open` or `invite_only`. See [Self-hosting](self-hosting.md#closed-instance-optional). |
 | `VITE_FIREBASE_API_KEY` | empty | Firebase web API key. |
 | `VITE_FIREBASE_AUTH_DOMAIN` | empty | Firebase Auth domain. |
 | `VITE_FIREBASE_PROJECT_ID` | empty | Firestore project. |

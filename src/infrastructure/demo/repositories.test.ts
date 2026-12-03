@@ -128,6 +128,53 @@ describe('demo workspaces e invitaciones', () => {
     await expect(container.workspaces.acceptInvite(invite.code, guest)).rejects.toThrow('no existe')
   })
 
+  it('liga invitaciones a un correo y las limpia al expulsar', async () => {
+    const owner = await login(container)
+    const workspace = await container.workspaces.create({
+      name: 'Cerrada',
+      icon: '🔒',
+      description: '',
+      owner,
+    })
+    const guest = {
+      id: 'u-mail',
+      displayName: 'Mali Mail',
+      email: 'mali@example.com',
+      photoURL: null,
+    }
+
+    // Sin correo no hay invitación de acceso (comportamiento abierto).
+    await expect(container.workspaces.getAccessInvite('mali@example.com')).resolves.toBeNull()
+    await container.workspaces.createInvite(workspace.id, owner.id)
+    await expect(container.workspaces.getAccessInvite('mali@example.com')).resolves.toBeNull()
+
+    // El correo se normaliza: mayúsculas y espacios no importan.
+    const invite = await container.workspaces.createInvite(
+      workspace.id,
+      owner.id,
+      '  Mali@Example.COM ',
+    )
+    const access = await container.workspaces.getAccessInvite('mali@example.com')
+    expect(access?.code).toBe(invite.code)
+    expect(access?.workspaceId).toBe(workspace.id)
+    expect(access?.email).toBe('mali@example.com')
+
+    // Otro correo no puede canjear el código ligado.
+    await expect(
+      container.workspaces.acceptInvite(invite.code, { ...guest, email: 'otro@example.com' }),
+    ).rejects.toThrow('otro correo')
+    const joined = await container.workspaces.acceptInvite(invite.code, guest)
+    expect(joined.id).toBe(workspace.id)
+
+    // La invitación se borra tras entrar o al expulsar al miembro.
+    await container.workspaces.deleteAccessInvite('mali@example.com')
+    await expect(container.workspaces.getAccessInvite('mali@example.com')).resolves.toBeNull()
+    const second = await container.workspaces.createInvite(workspace.id, owner.id, guest.email)
+    expect((await container.workspaces.getAccessInvite(guest.email))?.code).toBe(second.code)
+    await container.workspaces.removeMember(workspace.id, guest.id)
+    await expect(container.workspaces.getAccessInvite(guest.email)).resolves.toBeNull()
+  })
+
   it('cambia roles y protege al owner', async () => {
     const workspace = await container.workspaces.create({
       name: 'Roles',

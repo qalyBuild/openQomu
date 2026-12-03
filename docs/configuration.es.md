@@ -11,6 +11,7 @@ Vite incorpora los valores `VITE_*` al paquete. Son públicos: nunca pongas secr
 | Variable | Por defecto | Efecto |
 | --- | --- | --- |
 | `VITE_PRODUCT_NAME` | `openQomu` | Nombre visible del producto. |
+| `VITE_ACCESS_MODE` | `open` | Modo de acceso: `open` o `invite_only`. Ver [Autoalojamiento](self-hosting.es.md#instancia-cerrada-opcional). |
 | `VITE_FIREBASE_API_KEY` | vacío | Clave web de Firebase. |
 | `VITE_FIREBASE_AUTH_DOMAIN` | vacío | Dominio de Firebase Auth. |
 | `VITE_FIREBASE_PROJECT_ID` | vacío | Proyecto de Firestore. |
