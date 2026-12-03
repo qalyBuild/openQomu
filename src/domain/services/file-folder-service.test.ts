@@ -4,11 +4,13 @@ import {
   assertCanMoveFolder,
   assertFolderNameAvailable,
   buildFolderTree,
+  countFolderChildren,
   descendantFolderIds,
   folderBreadcrumb,
   folderNameKey,
   isFolderEmpty,
   splitUploadPath,
+  subfoldersOf,
   validateFolderName,
 } from './file-folder-service'
 
@@ -87,5 +89,29 @@ describe('file-folder-service', () => {
       folders: ['Proyecto', 'vacía'],
       fileName: '',
     })
+  })
+
+  it('lista las subcarpetas directas ordenadas por nombre', () => {
+    const folders = [
+      folder('raiz-b', null, 'Zeta'),
+      folder('raiz-a', null, 'Alfa'),
+      folder('sub', 'raiz-a', 'Sub'),
+    ]
+    expect(subfoldersOf(folders, null).map((item) => item.name)).toEqual(['Alfa', 'Zeta'])
+    expect(subfoldersOf(folders, 'raiz-a').map((item) => item.id)).toEqual(['sub'])
+    expect(subfoldersOf(folders, 'sub')).toEqual([])
+  })
+
+  it('cuenta archivos visibles y subcarpetas de una carpeta', () => {
+    const folders = [folder('a'), folder('a1', 'a'), folder('a2', 'a'), folder('b')]
+    const files = [
+      { folderId: 'a', trashedAt: null },
+      { folderId: 'a', trashedAt: '2026-11-02T00:00:00.000Z' },
+      { folderId: 'b', trashedAt: null },
+      { folderId: null, trashedAt: null },
+    ]
+    expect(countFolderChildren(files, folders, 'a')).toBe(3)
+    expect(countFolderChildren(files, folders, 'b')).toBe(1)
+    expect(countFolderChildren(files, folders, 'missing')).toBe(0)
   })
 })

@@ -63,9 +63,11 @@ import {
   sanitizeFileName,
 } from '@/domain/services/file-service'
 import {
+  countFolderChildren,
   folderBreadcrumb,
   folderNameKey,
   splitUploadPath,
+  subfoldersOf,
   validateFolderName,
 } from '@/domain/services/file-folder-service'
 import { MAX_ARCHIVE_BYTES } from '@/domain/services/file-archive-service'
@@ -385,6 +387,22 @@ export function FilesPage() {
     })
   }, [folders, query, view])
 
+  // Carpetas de la vista principal (como en Drive): las hijas de la carpeta
+  // actual, ordenadas por nombre. Se ocultan en papelera, en la vista plana,
+  // con filtro de tipo o mientras se busca (la búsqueda ya las muestra aparte).
+  const subfolders = useMemo(() => {
+    if (view === 'trash' || showAllFiles || query.trim() || filter !== 'all') return []
+    return subfoldersOf(folders, currentFolder?.id ?? null)
+  }, [currentFolder?.id, filter, folders, query, showAllFiles, view])
+
+  const childCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const folder of subfolders) {
+      counts.set(folder.id, countFolderChildren(files, folders, folder.id))
+    }
+    return counts
+  }, [files, folders, subfolders])
+
   const selectableFiles = view === 'trash' ? trashedFiles : files
   const selectedFiles = selectableFiles.filter((file) => selectedIds.has(file.id))
   const allVisibleSelected =
@@ -437,6 +455,31 @@ export function FilesPage() {
       else next.delete('folder')
     })
   }
+
+  /** Soltar un archivo sobre una carpeta lo mueve ahí. */
+  const moveIntoFolder = async (fileId: string, folderId: string) => {
+    try {
+      await container.files.update(workspace.id, fileId, { folderId })
+      toast.success('Archivo movido a la carpeta.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo mover el archivo.')
+    }
+  }
+
+  const folderDropProps = (folderId: string) => ({
+    onDragOver: (event: React.DragEvent) => {
+      if (event.dataTransfer.types.includes('application/x-openqomu-file')) {
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+      }
+    },
+    onDrop: (event: React.DragEvent) => {
+      const fileId = event.dataTransfer.getData('application/x-openqomu-file')
+      if (!fileId) return
+      event.preventDefault()
+      void moveIntoFolder(fileId, folderId)
+    },
+  })
 
   const downloadFile = async (file: FileMeta) => {
     try {
@@ -1075,7 +1118,8 @@ export function FilesPage() {
               </p>
               {view === 'files' && currentFolder && (
                 <p className="mt-0.5 text-[0.75rem] text-muted-foreground">
-                  {folderFileCount} {folderFileCount === 1 ? 'archivo' : 'archivos'} en esta
+                  {folderFileCount} {folderFileCount === 1 ? 'archivo' : 'archivos'} y{' '}
+                  {subfolders.length} {subfolders.length === 1 ? 'carpeta' : 'carpetas'} en esta
                   carpeta
                 </p>
               )}
@@ -1517,7 +1561,7 @@ export function FilesPage() {
                     <div key={index} className="h-48 animate-pulse rounded-2xl border bg-muted/30" />
                   ))}
                 </div>
-              ) : filtered.length === 0 ? (
+              ) : filtered.length === 0 && subfolders.length === 0 ? (
                 <EmptyState
                   icon={view === 'trash' ? Trash2 : FolderPlus}
                   title={
@@ -1548,7 +1592,7 @@ export function FilesPage() {
                             ? 'Sube archivos o crea carpetas para empezar a organizarlos.'
                             : currentFolder
                               ? 'Sube archivos o crea subcarpetas para organizarlos.'
-                              : 'La biblioteca tiene archivos dentro de las carpetas. Explora el árbol o sube uno aquí.'
+                              : 'La biblioteca tiene archivos dentro de las carpetas. Abre una carpeta o sube uno aquí.'
                   }
                   action={
                     filter !== 'all' ? (
@@ -1567,6 +1611,39 @@ export function FilesPage() {
                 />
               ) : layout === 'grid' ? (
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {subfolders.map((folder) => {
+                    const count = childCounts.get(folder.id) ?? 0
+                    return (
+                      <div
+                        key={folder.id}
+                        data-glass-surface="panel"
+                        {...folderDropProps(folder.id)}
+                        className="group relative overflow-hidden rounded-2xl border bg-card/70 transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-lg hover:shadow-primary/5"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => selectFolder(folder.id)}
+                          className="block w-full text-start"
+                          aria-label={`Abrir carpeta ${folder.name}`}
+                        >
+                          <div className="grid h-28 w-full place-items-center border-b border-border/40 bg-amber-500/5">
+                            <Folder className="size-10 text-amber-500" />
+                          </div>
+                          <div className="p-3">
+                            <p
+                              className="truncate text-xs font-medium leading-snug"
+                              title={folder.name}
+                            >
+                              {folder.name}
+                            </p>
+                            <p className="mt-0.5 text-[0.72rem] text-muted-foreground">
+                              {count} {count === 1 ? 'elemento' : 'elementos'}
+                            </p>
+                          </div>
+                        </button>
+                      </div>
+                    )
+                  })}
                   {visibleFiles.map((file) => {
                     const uploader = members.find((member) => member.uid === file.uploadedBy)
                     const canManage = canManageFile(file)
@@ -1666,6 +1743,34 @@ export function FilesPage() {
                 </div>
               ) : (
                 <div data-glass-surface="panel" className="overflow-hidden rounded-xl border bg-card/40">
+                  {subfolders.map((folder) => {
+                    const count = childCounts.get(folder.id) ?? 0
+                    return (
+                      <div
+                        key={folder.id}
+                        {...folderDropProps(folder.id)}
+                        className="group relative flex items-center gap-3 border-b border-border/60 px-3 py-2 transition-colors last:border-b-0 hover:bg-muted/40"
+                      >
+                        <span className="grid size-10 shrink-0 place-items-center rounded-lg border bg-amber-500/10">
+                          <Folder className="size-5 text-amber-500" />
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => selectFolder(folder.id)}
+                          className="min-w-0 flex-1 text-start"
+                          title={folder.name}
+                        >
+                          <p className="truncate text-xs font-medium" title={folder.name}>
+                            {folder.name}
+                          </p>
+                          <p className="mt-0.5 truncate text-[0.72rem] text-muted-foreground">
+                            Carpeta · {count} {count === 1 ? 'elemento' : 'elementos'}
+                          </p>
+                        </button>
+                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                      </div>
+                    )
+                  })}
                   {visibleFiles.map((file) => {
                     const canManage = canManageFile(file)
                     const folderName = folderPathNames(folders, file.folderId)
