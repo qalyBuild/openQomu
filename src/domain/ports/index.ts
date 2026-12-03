@@ -341,6 +341,34 @@ export interface FileFolderRepository {
   remove(workspaceId: string, folderId: string): Promise<void>
 }
 
+export interface DriveStatus {
+  configured: boolean
+  connected: boolean
+  status: 'active' | 'revoked' | 'error' | null
+  accountEmail: string | null
+  rootFolderId: string | null
+  lastSyncAt: string | null
+  lastError: string | null
+}
+
+export interface DriveSyncResult {
+  pulled: number
+  pushed: number
+  conflicts: number
+  errors: string[]
+}
+
+/** Sincronización con Google Drive. Solo existe cuando el modo no es demo. */
+export interface DriveRepository {
+  status(workspaceId: string): Promise<DriveStatus>
+  connectUrl(workspaceId: string): Promise<string>
+  setRoot(workspaceId: string, folder: string): Promise<void>
+  sync(workspaceId: string): Promise<DriveSyncResult>
+  disconnect(workspaceId: string): Promise<void>
+  /** Candado visible en Drive mientras se edita en openQomu. */
+  lock(workspaceId: string, fileId: string, locked: boolean, editorId: string): Promise<void>
+}
+
 export interface McpTokenRepository {
   list(uid: string): Promise<McpToken[]>
   create(input: McpTokenDraft): Promise<McpToken>
@@ -402,6 +430,7 @@ export interface AppContainer {
   files: FileRepository
   fileFolders: FileFolderRepository
   fileReads?: FileReadRepository
+  drive?: DriveRepository
   mcpTokens: McpTokenRepository
   devices: DeviceRepository
   pushOutbox: PushOutbox

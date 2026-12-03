@@ -17,6 +17,25 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string
   /** Secreto para resincronizar miembros desde Firestore a Supabase. */
   ADMIN_SYNC_SECRET?: string
+  /** Cliente OAuth de Google (Drive). Sin las tres, el sync queda desactivado. */
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  GOOGLE_REDIRECT_URI?: string
+  /** Clave de 32 bytes en base64 para cifrar el refresh token. */
+  DRIVE_TOKEN_KEY?: string
+  /** Origen al que se vuelve tras autorizar Drive. */
+  DRIVE_APP_URL?: string
+}
+
+/** ¿Está configurado el acceso a Google Drive? */
+export function driveConfigured(env: Env): boolean {
+  return Boolean(
+    env.GOOGLE_CLIENT_ID &&
+      env.GOOGLE_CLIENT_SECRET &&
+      env.GOOGLE_REDIRECT_URI &&
+      env.DRIVE_TOKEN_KEY &&
+      env.ADMIN_SYNC_SECRET,
+  )
 }
 
 /** Vida de las URLs firmadas de descarga. */

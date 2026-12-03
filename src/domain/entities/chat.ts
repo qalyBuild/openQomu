@@ -71,6 +71,10 @@ export interface FileMeta {
   folderId: string | null
   trashedAt: string | null
   backend: FileBackend
+  /** Objeto de Google Drive enlazado, si procede. */
+  driveId?: string | null
+  /** El contenido solo se edita desde Drive (Sheets, Slides, PDF…). */
+  readOnly?: boolean
 }
 
 export interface FileFolder {

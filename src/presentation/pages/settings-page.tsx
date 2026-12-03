@@ -47,6 +47,7 @@ import { McpTokensPanel } from '@/presentation/features/settings/mcp-tokens-pane
 import { NotificationPreferences } from '@/presentation/features/settings/notification-preferences'
 import { PushPreferences } from '@/presentation/features/settings/push-preferences'
 import { AppDownload } from '@/presentation/features/settings/app-download'
+import { DriveSettingsCard } from '@/presentation/features/settings/drive-settings-card'
 import { cn } from '@/lib/utils'
 
 const WORKSPACE_ICONS = ['🪐', '🚀', '✨', '🧩', '🌊', '🔭', '🎯', '🛠️', '🌱', '⚡', '🎨', '📚']
@@ -405,6 +406,8 @@ export function SettingsPage() {
               <p className="mt-3 rounded-lg bg-muted/40 p-2.5 font-mono text-[0.65rem] text-muted-foreground">
                 VITE_FILE_STORAGE={storageBackend}
               </p>
+
+              <DriveSettingsCard />
             </div>
           </TabsContent>
 

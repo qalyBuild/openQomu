@@ -15,6 +15,7 @@ import { FirebaseFileFolderRepository } from './firebase-file-folder-repository'
 import { FirestoreFreeFileRepository } from './firestore-free-file-repository'
 import { SupabaseFileRepository } from '@/infrastructure/supabase/file-repository'
 import { SupabaseFileFolderRepository } from '@/infrastructure/supabase/folder-repository'
+import { DriveClient } from '@/infrastructure/supabase/drive-repository'
 import { FirebaseMcpTokenRepository } from './firebase-mcp-token-repository'
 import { FirebaseDeviceRepository } from './firebase-device-repository'
 import { FirebasePushOutbox } from './firebase-push-outbox'
@@ -67,6 +68,12 @@ export async function createFirebaseContainer(): Promise<AppContainer> {
         ? new SupabaseFileFolderRepository()
         : new FirebaseFileFolderRepository(),
     fileReads: new FirebaseFileReadRepository(),
+    // Drive necesita las tablas de Supabase y activarse explícitamente.
+    drive:
+      import.meta.env.VITE_FILE_STORAGE === 'supabase' &&
+      import.meta.env.VITE_DRIVE_ENABLED === 'true'
+        ? new DriveClient()
+        : undefined,
     mcpTokens: new FirebaseMcpTokenRepository(),
     devices: new FirebaseDeviceRepository(),
     pushOutbox,

@@ -22,7 +22,8 @@ Vite inlines `VITE_*` values into the bundle. They are public: never put a secre
 | `VITE_DEMO_AUTO` | `false` | In demo mode, enters the workspace directly on `/`. |
 | `VITE_USE_FIREBASE_EMULATORS` | `false` | Connects Auth, Firestore and Storage to local emulators. |
 | `VITE_FILE_STORAGE` | `firestore` | File backend: `firestore`, `storage`, `s3` or `supabase`. |
-| `VITE_FILES_URL` | empty | File Worker URL. Required for `s3`. |
+| `VITE_FILES_URL` | empty | File Worker URL. Required for `s3` and `supabase`. |
+| `VITE_DRIVE_ENABLED` | `false` | Google Drive sync (Supabase backend only; requires the Worker `GOOGLE_*` secrets). |
 | `VITE_PUSH_URL` | empty | Push Worker URL (`/notify`). Optional. |
 | `VITE_MCP_URL` | empty | MCP server URL. Optional; hides the AI setup when empty. |
 | `VITE_PUBLIC_APP_URL` | current origin | Public URL used in shared links. Required for the Android app. |

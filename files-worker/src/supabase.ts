@@ -183,7 +183,14 @@ export async function updateFile(
   patch: Partial<
     Pick<
       FileRow,
-      'name' | 'folder_id' | 'trashed_at' | 'size' | 'updated_at' | 'content_type'
+      | 'name'
+      | 'folder_id'
+      | 'trashed_at'
+      | 'size'
+      | 'updated_at'
+      | 'content_type'
+      | 'drive_id'
+      | 'read_only'
     >
   >,
 ): Promise<FileMeta | null> {
@@ -394,4 +401,376 @@ export async function getObject(env: Env, path: string): Promise<Uint8Array | nu
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`No se pudo leer el objeto (${response.status}).`)
   return new Uint8Array(await response.arrayBuffer())
+}
+// --- Google Drive ---
+
+export interface DriveConnection {
+  workspaceId: string
+  accountEmail: string
+  refreshToken: string
+  rootFolderId: string
+  pageToken: string | null
+  lastSyncAt: string | null
+  lastError: string | null
+  status: 'active' | 'revoked' | 'error'
+  connectedBy: string
+  /** Cola del primer recorrido: `folder:<id>` | `file:<id>`. */
+  bootstrap: string[] | null
+}
+
+interface DriveConnectionRow {
+  workspace_id: string
+  account_email: string
+  refresh_token: string
+  root_folder_id: string
+  page_token: string | null
+  last_sync_at: string | null
+  last_error: string | null
+  status: 'active' | 'revoked' | 'error'
+  connected_by: string
+  updated_at: string
+  bootstrap: string[] | null
+}
+
+function mapConnection(row: DriveConnectionRow): DriveConnection {
+  return {
+    workspaceId: row.workspace_id,
+    accountEmail: row.account_email,
+    refreshToken: row.refresh_token,
+    rootFolderId: row.root_folder_id,
+    pageToken: row.page_token,
+    lastSyncAt: row.last_sync_at,
+    lastError: row.last_error,
+    status: row.status,
+    connectedBy: row.connected_by,
+    bootstrap: row.bootstrap ?? null,
+  }
+}
+
+export async function getDriveConnection(
+  env: Env,
+  workspaceId: string,
+): Promise<DriveConnection | null> {
+  const response = await rest(
+    env,
+    `/drive_connections?workspace_id=eq.${encodeURIComponent(workspaceId)}&select=*`,
+  )
+  if (!response.ok) throw new Error(`No se pudo leer la conexión de Drive (${response.status}).`)
+  const rows = (await response.json()) as DriveConnectionRow[]
+  return rows[0] ? mapConnection(rows[0]) : null
+}
+
+export async function listDriveConnections(env: Env): Promise<DriveConnection[]> {
+  const response = await rest(
+    env,
+    '/drive_connections?status=eq.active&select=*&order=last_sync_at.asc.nullsfirst',
+  )
+  if (!response.ok) throw new Error(`No se pudieron listar las conexiones (${response.status}).`)
+  return ((await response.json()) as DriveConnectionRow[]).map(mapConnection)
+}
+
+export async function saveDriveConnection(
+  env: Env,
+  connection: DriveConnection,
+): Promise<void> {
+  const response = await rest(env, '/drive_connections', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+    },
+    body: JSON.stringify({
+      workspace_id: connection.workspaceId,
+      account_email: connection.accountEmail,
+      refresh_token: connection.refreshToken,
+      root_folder_id: connection.rootFolderId,
+      page_token: connection.pageToken,
+      last_sync_at: connection.lastSyncAt,
+      last_error: connection.lastError,
+      status: connection.status,
+      connected_by: connection.connectedBy,
+      bootstrap: connection.bootstrap,
+      updated_at: new Date().toISOString(),
+    }),
+  })
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '')
+    throw new Error(`No se pudo guardar la conexión (${response.status}). ${detail}`)
+  }
+}
+
+export async function updateDriveConnection(
+  env: Env,
+  workspaceId: string,
+  patch: Partial<
+    Pick<
+      DriveConnectionRow,
+      | 'root_folder_id'
+      | 'page_token'
+      | 'last_sync_at'
+      | 'last_error'
+      | 'status'
+      | 'refresh_token'
+      | 'updated_at'
+      | 'bootstrap'
+    >
+  >,
+): Promise<void> {
+  const response = await rest(
+    env,
+    `/drive_connections?workspace_id=eq.${encodeURIComponent(workspaceId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', prefer: 'return=minimal' },
+      body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }),
+    },
+  )
+  if (!response.ok) throw new Error(`No se pudo actualizar la conexión (${response.status}).`)
+}
+
+export async function deleteDriveConnection(env: Env, workspaceId: string): Promise<void> {
+  const response = await rest(
+    env,
+    `/drive_connections?workspace_id=eq.${encodeURIComponent(workspaceId)}`,
+    { method: 'DELETE' },
+  )
+  if (!response.ok) throw new Error(`No se pudo borrar la conexión (${response.status}).`)
+}
+
+export interface DriveLink {
+  fileId: string
+  workspaceId: string
+  driveFileId: string
+  driveKind: 'doc' | 'docx' | 'sheet' | 'slides' | 'binary'
+  driveVersion: number
+  driveRevisionId: string | null
+  baseHash: string
+  baseDriveVersion: number
+  lastSyncAt: string
+  lastDirection: 'push' | 'pull'
+  conflictOf: string | null
+  editLeaseId?: string | null
+}
+
+interface DriveLinkRow {
+  file_id: string
+  workspace_id: string
+  drive_file_id: string
+  drive_kind: DriveLink['driveKind']
+  drive_version: number | null
+  drive_revision_id: string | null
+  base_hash: string
+  base_drive_version: number
+  last_sync_at: string
+  last_direction: 'push' | 'pull'
+  conflict_of: string | null
+  edit_lease_id?: string | null
+}
+
+function mapLink(row: DriveLinkRow): DriveLink {
+  return {
+    fileId: row.file_id,
+    workspaceId: row.workspace_id,
+    driveFileId: row.drive_file_id,
+    driveKind: row.drive_kind,
+    driveVersion: Number(row.drive_version ?? 0),
+    driveRevisionId: row.drive_revision_id,
+    baseHash: row.base_hash,
+    baseDriveVersion: Number(row.base_drive_version ?? 0),
+    lastSyncAt: row.last_sync_at,
+    lastDirection: row.last_direction,
+    conflictOf: row.conflict_of,
+    editLeaseId: row.edit_lease_id,
+  }
+}
+
+export async function listDriveLinks(env: Env, workspaceId: string): Promise<DriveLink[]> {
+  const response = await rest(
+    env,
+    `/drive_links?workspace_id=eq.${encodeURIComponent(workspaceId)}&select=*`,
+  )
+  if (!response.ok) throw new Error(`No se pudieron listar los enlaces (${response.status}).`)
+  return ((await response.json()) as DriveLinkRow[]).map(mapLink)
+}
+
+export async function getDriveLink(
+  env: Env,
+  workspaceId: string,
+  fileId: string,
+): Promise<DriveLink | null> {
+  const response = await rest(
+    env,
+    `/drive_links?workspace_id=eq.${encodeURIComponent(workspaceId)}&file_id=eq.${encodeURIComponent(fileId)}&select=*`,
+  )
+  if (!response.ok) throw new Error(`No se pudo leer el enlace (${response.status}).`)
+  const rows = (await response.json()) as DriveLinkRow[]
+  return rows[0] ? mapLink(rows[0]) : null
+}
+
+export async function getDriveLinkByDriveId(
+  env: Env,
+  workspaceId: string,
+  driveFileId: string,
+): Promise<DriveLink | null> {
+  const response = await rest(
+    env,
+    `/drive_links?workspace_id=eq.${encodeURIComponent(workspaceId)}&drive_file_id=eq.${encodeURIComponent(driveFileId)}&select=*`,
+  )
+  if (!response.ok) throw new Error(`No se pudo leer el enlace (${response.status}).`)
+  const rows = (await response.json()) as DriveLinkRow[]
+  return rows[0] ? mapLink(rows[0]) : null
+}
+
+export async function saveDriveLink(env: Env, link: DriveLink): Promise<void> {
+  const response = await rest(env, '/drive_links', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+    },
+    body: JSON.stringify({
+      file_id: link.fileId,
+      workspace_id: link.workspaceId,
+      drive_file_id: link.driveFileId,
+      drive_kind: link.driveKind,
+      drive_version: link.driveVersion,
+      drive_revision_id: link.driveRevisionId,
+      base_hash: link.baseHash,
+      base_drive_version: link.baseDriveVersion,
+      last_sync_at: link.lastSyncAt,
+      last_direction: link.lastDirection,
+      conflict_of: link.conflictOf,
+    }),
+  })
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '')
+    throw new Error(`No se pudo guardar el enlace (${response.status}). ${detail}`)
+  }
+}
+
+export async function updateDriveLink(
+  env: Env,
+  workspaceId: string,
+  fileId: string,
+  patch: Partial<Pick<DriveLinkRow, 'conflict_of' | 'last_sync_at' | 'drive_revision_id'>>,
+): Promise<void> {
+  const response = await rest(
+    env,
+    `/drive_links?workspace_id=eq.${encodeURIComponent(workspaceId)}&file_id=eq.${encodeURIComponent(fileId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', prefer: 'return=minimal' },
+      body: JSON.stringify(patch),
+    },
+  )
+  if (!response.ok) throw new Error(`No se pudo actualizar el enlace (${response.status}).`)
+}
+
+export interface DriveEditLease {
+  edit_lease_id: string | null
+  edit_lease_expires_at: string | null
+}
+
+export async function getDriveEditLease(
+  env: Env,
+  workspaceId: string,
+  fileId: string,
+): Promise<DriveEditLease | undefined> {
+  const query = new URLSearchParams({
+    workspace_id: `eq.${workspaceId}`,
+    file_id: `eq.${fileId}`,
+    select: 'edit_lease_id,edit_lease_expires_at',
+  })
+  const response = await rest(env, `/drive_links?${query}`)
+  if (!response.ok) throw new Error(`No se pudo leer el candado (${response.status}).`)
+  const rows = (await response.json()) as DriveEditLease[]
+  return rows[0]
+}
+
+export async function listExpiredDriveEditLeases(
+  env: Env,
+  workspaceId: string,
+  now: string,
+): Promise<Array<DriveEditLease & { file_id: string; drive_file_id: string }>> {
+  const query = new URLSearchParams({
+    workspace_id: `eq.${workspaceId}`,
+    edit_lease_expires_at: `lte.${now}`,
+    order: 'edit_lease_expires_at.asc',
+    // Deja presupuesto para la sincronización normal en esta ejecución.
+    limit: '2',
+    select: 'file_id,drive_file_id,edit_lease_id,edit_lease_expires_at',
+  })
+  const response = await rest(env, `/drive_links?${query}`)
+  if (!response.ok) throw new Error(`No se pudieron listar los candados (${response.status}).`)
+  return (await response.json()) as Array<DriveEditLease & { file_id: string; drive_file_id: string }>
+}
+
+export async function replaceDriveEditLease(
+  env: Env,
+  workspaceId: string,
+  fileId: string,
+  previous: DriveEditLease,
+  next: DriveEditLease,
+): Promise<boolean> {
+  const query = new URLSearchParams({
+    workspace_id: `eq.${workspaceId}`,
+    file_id: `eq.${fileId}`,
+    edit_lease_id: previous.edit_lease_id === null ? 'is.null' : `eq.${previous.edit_lease_id}`,
+    edit_lease_expires_at: previous.edit_lease_expires_at === null
+      ? 'is.null'
+      : `eq.${previous.edit_lease_expires_at}`,
+    select: 'file_id',
+  })
+  const response = await rest(env, `/drive_links?${query}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', prefer: 'return=representation' },
+    body: JSON.stringify(next),
+  })
+  if (!response.ok) throw new Error(`No se pudo actualizar el candado (${response.status}).`)
+  return ((await response.json()) as unknown[]).length > 0
+}
+
+export async function deleteDriveLink(
+  env: Env,
+  workspaceId: string,
+  fileId: string,
+): Promise<void> {
+  const response = await rest(
+    env,
+    `/drive_links?workspace_id=eq.${encodeURIComponent(workspaceId)}&file_id=eq.${encodeURIComponent(fileId)}`,
+    { method: 'DELETE' },
+  )
+  if (!response.ok) throw new Error(`No se pudo borrar el enlace (${response.status}).`)
+}
+
+export async function findFolderByDriveId(
+  env: Env,
+  workspaceId: string,
+  driveFolderId: string,
+): Promise<FileFolder | null> {
+  const response = await rest(
+    env,
+    `/file_folders?workspace_id=eq.${encodeURIComponent(workspaceId)}&drive_folder_id=eq.${encodeURIComponent(driveFolderId)}&select=*`,
+  )
+  if (!response.ok) throw new Error(`No se pudo leer la carpeta (${response.status}).`)
+  const rows = (await response.json()) as FolderRow[]
+  return rows[0] ? mapFolder(rows[0]) : null
+}
+
+export async function setFolderDriveId(
+  env: Env,
+  workspaceId: string,
+  folderId: string,
+  driveFolderId: string,
+): Promise<void> {
+  const response = await rest(
+    env,
+    `/file_folders?id=eq.${encodeURIComponent(folderId)}&workspace_id=eq.${encodeURIComponent(workspaceId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', prefer: 'return=minimal' },
+      body: JSON.stringify({ drive_folder_id: driveFolderId }),
+    },
+  )
+  if (!response.ok) throw new Error(`No se pudo enlazar la carpeta (${response.status}).`)
 }

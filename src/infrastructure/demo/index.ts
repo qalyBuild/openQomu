@@ -10,6 +10,7 @@ import { DemoPageRepository } from './demo-page-repository'
 import { DemoFileReadRepository } from './demo-file-read-repository'
 import { DemoFileRepository } from './demo-file-repository'
 import { DemoFileFolderRepository } from './demo-file-folder-repository'
+import { DemoDriveRepository } from './demo-drive-repository'
 import { DemoMcpTokenRepository } from './demo-mcp-token-repository'
 import { DemoDeviceRepository } from './demo-device-repository'
 import { DemoPushOutbox } from './demo-push-outbox'
@@ -30,6 +31,7 @@ export function createDemoContainer(store: DemoStore = getDemoStore()): AppConta
     files: new DemoFileRepository(store),
     fileReads: new DemoFileReadRepository(store),
     fileFolders: new DemoFileFolderRepository(store),
+    drive: new DemoDriveRepository(),
     mcpTokens: new DemoMcpTokenRepository(),
     devices: new DemoDeviceRepository(),
     pushOutbox: new DemoPushOutbox(),
