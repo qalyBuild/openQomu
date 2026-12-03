@@ -42,10 +42,16 @@ export function InviteDialog({
     setLoadError(false)
     void workspaces.listInvites(workspace.id).then(
       (items) => { if (!cancelled) setInvites(items) },
-      () => { if (!cancelled) setLoadError(true) },
+      () => {
+        if (cancelled) return
+        // En una instancia cerrada la política puede no permitir listar
+        // invitaciones (se gestionan una a una por correo): no es un error.
+        if (closed) setInvites([])
+        else setLoadError(true)
+      },
     )
     return () => { cancelled = true }
-  }, [allowed, open, workspace.id, workspaces])
+  }, [allowed, closed, open, workspace.id, workspaces])
 
   const createInvite = async () => {
     if (closed && !isValidEmail(email)) return
