@@ -1,4 +1,4 @@
-import type { FileFolder } from '@/domain/entities/chat'
+import type { FileFolder, FileMeta } from '@/domain/entities/chat'
 import { ConflictError, ValidationError } from '@/domain/errors'
 
 export interface FolderNode extends FileFolder {
@@ -122,4 +122,24 @@ export function splitUploadPath(path: string): { folders: string[]; fileName: st
   if (path.endsWith('/')) return { folders: parts, fileName: '' }
   const fileName = parts.pop() ?? ''
   return { folders: parts, fileName }
+}
+
+/** Subcarpetas directas de una carpeta (o de la raíz), ordenadas por nombre. */
+export function subfoldersOf(folders: FileFolder[], parentId: string | null): FileFolder[] {
+  return folders
+    .filter((folder) => folder.parentId === parentId)
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+}
+
+/** Elementos directos de una carpeta: archivos visibles + subcarpetas. */
+export function countFolderChildren(
+  files: Array<Pick<FileMeta, 'folderId' | 'trashedAt'>>,
+  folders: FileFolder[],
+  folderId: string,
+): number {
+  const fileCount = files.filter(
+    (file) => file.folderId === folderId && !file.trashedAt,
+  ).length
+  const folderCount = folders.filter((folder) => folder.parentId === folderId).length
+  return fileCount + folderCount
 }
