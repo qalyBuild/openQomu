@@ -83,6 +83,7 @@ describe('candado de edición de Drive', () => {
       })
     })
     vi.mocked(google.listChanges).mockResolvedValue({ changes: [], nextPageToken: 'next' })
+    vi.mocked(google.listChildren).mockResolvedValue([])
   })
 
   afterEach(() => vi.useRealTimers())
@@ -443,6 +444,133 @@ describe('candado de edición de Drive', () => {
       workspaceId,
       'folder-a',
       expect.objectContaining({ name: 'Nuevo' }),
+    )
+  })
+
+  it('restaura en Qomu un archivo que sigue activo en Drive', async () => {
+    vi.mocked(db.listFiles).mockResolvedValue([
+      {
+        id: 'file',
+        workspaceId,
+        name: 'doc.md',
+        path: 'supabase://workspace/file',
+        url: '',
+        size: 10,
+        contentType: 'text/markdown',
+        uploadedBy: 'user',
+        createdAt: '',
+        updatedAt: '',
+        folderId: null,
+        trashedAt: '2026-11-25T17:15:55.000Z',
+        backend: 'supabase',
+        driveId: 'drive-file',
+        readOnly: false,
+      },
+    ])
+    vi.mocked(db.listDriveLinks).mockResolvedValue([
+      {
+        workspaceId,
+        fileId: 'file',
+        driveFileId: 'drive-file',
+        driveKind: 'binary',
+        driveVersion: 1,
+        driveRevisionId: null,
+        baseHash: 'hash',
+        baseDriveVersion: 1,
+        lastSyncAt: '',
+        lastDirection: 'pull',
+        conflictOf: null,
+      },
+    ])
+    vi.mocked(google.listChildren).mockResolvedValue([
+      {
+        id: 'drive-file',
+        name: 'doc.md',
+        mimeType: 'text/markdown',
+        parents: ['root'],
+        version: '1',
+      },
+    ])
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.updateFile).toHaveBeenCalledWith(
+      env,
+      workspaceId,
+      'file',
+      expect.objectContaining({ trashed_at: null }),
+    )
+  })
+
+  it('retira de Qomu un archivo enlazado que ya no está en Drive', async () => {
+    vi.mocked(db.listFiles).mockResolvedValue([
+      {
+        id: 'file',
+        workspaceId,
+        name: 'fuera.md',
+        path: 'supabase://workspace/file',
+        url: '',
+        size: 10,
+        contentType: 'text/markdown',
+        uploadedBy: 'user',
+        createdAt: '',
+        updatedAt: '',
+        folderId: null,
+        trashedAt: null,
+        backend: 'supabase',
+        driveId: 'drive-file',
+        readOnly: false,
+      },
+    ])
+    vi.mocked(db.listDriveLinks).mockResolvedValue([
+      {
+        workspaceId,
+        fileId: 'file',
+        driveFileId: 'drive-file',
+        driveKind: 'binary',
+        driveVersion: 1,
+        driveRevisionId: null,
+        baseHash: 'hash',
+        baseDriveVersion: 1,
+        lastSyncAt: '',
+        lastDirection: 'pull',
+        conflictOf: null,
+      },
+    ])
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.updateFile).toHaveBeenCalledWith(env, workspaceId, 'file', {
+      trashed_at: '2026-11-19T12:00:00.000Z',
+      drive_id: null,
+      read_only: false,
+    })
+    expect(db.deleteDriveLink).toHaveBeenCalledWith(env, workspaceId, 'file')
+  })
+
+  it('importa un archivo de Drive que falta en Qomu', async () => {
+    vi.mocked(hashBytes).mockResolvedValue('hash')
+    vi.mocked(google.downloadFile).mockResolvedValue(new Uint8Array([1, 2, 3]))
+    vi.mocked(google.listChildren).mockResolvedValue([
+      {
+        id: 'drive-new',
+        name: 'nota.txt',
+        mimeType: 'text/plain',
+        parents: ['root'],
+        version: '1',
+        size: '3',
+      },
+    ])
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(summary.pulled).toBe(1)
+    expect(db.insertFile).toHaveBeenCalledWith(
+      env,
+      expect.objectContaining({ name: 'nota.txt', folder_id: null, drive_id: 'drive-new' }),
     )
   })
 })
