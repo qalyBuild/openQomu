@@ -181,6 +181,27 @@ service cloud.firestore {
             && onlySelfMembershipChange());
       allow delete: if isOwner(workspaceId);
 
+      // ---------- Marcas de lectura de archivos ----------
+      // Estado por miembro para el aviso de «archivo nuevo»; solo avanza.
+      match /fileReads/{uid} {
+        function ownsFileRead() {
+          return isMember(workspaceId) && currentUid() == uid;
+        }
+
+        function validMark() {
+          return request.resource.data.keys().hasOnly(['through'])
+            && request.resource.data.through is int
+            && request.resource.data.through > 0
+            && request.resource.data.through <= request.time.toMillis();
+        }
+
+        allow get: if ownsFileRead();
+        allow create: if ownsFileRead() && validMark();
+        allow update: if ownsFileRead() && validMark()
+          && request.resource.data.through >= resource.data.through;
+        allow delete: if false;
+      }
+
       match /members/{memberId} {
         // Un invitado puede comprobar su propio documento antes de unirse
         // (necesario para aceptar un enlace de forma idempotente).

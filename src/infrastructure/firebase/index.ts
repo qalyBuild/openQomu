@@ -9,6 +9,7 @@ import { FirebaseBoardRepository } from './firebase-board-repository'
 import { FirebaseTaskRepository } from './firebase-task-repository'
 import { FirebasePageRepository } from './firebase-page-repository'
 import { FirebaseFileRepository } from './firebase-file-repository'
+import { FirebaseFileReadRepository } from './firebase-file-read-repository'
 import { S3FileRepository } from './s3-file-repository'
 import { FirebaseFileFolderRepository } from './firebase-file-folder-repository'
 import { FirestoreFreeFileRepository } from './firestore-free-file-repository'
@@ -65,6 +66,7 @@ export async function createFirebaseContainer(): Promise<AppContainer> {
       import.meta.env.VITE_FILE_STORAGE === 'supabase'
         ? new SupabaseFileFolderRepository()
         : new FirebaseFileFolderRepository(),
+    fileReads: new FirebaseFileReadRepository(),
     mcpTokens: new FirebaseMcpTokenRepository(),
     devices: new FirebaseDeviceRepository(),
     pushOutbox,
