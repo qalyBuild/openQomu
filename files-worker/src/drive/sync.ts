@@ -3,6 +3,7 @@ import * as db from '../supabase'
 import { openToken, hashBytes } from './crypto'
 import {
   DriveError,
+  createFolder,
   downloadFile,
   exportFile,
   getStartPageToken,
@@ -15,6 +16,7 @@ import {
   setContentRestriction,
   setTrashed,
   updateMedia,
+  updateMetadata,
   type DriveFile,
 } from './google'
 import {
@@ -45,6 +47,9 @@ const MAX_FOLDER_DEPTH = 20
  */
 const PULL_LIMIT = 1
 const PUSH_LIMIT = 1
+/** Límites del espejo de elementos que solo existen en Qomu (por ciclo). */
+const MIRROR_FOLDER_LIMIT = 4
+const MIRROR_FILE_LIMIT = 3
 const EDIT_LEASE_MS = 15 * 60_000
 const RELEASE_LEASE_MS = 60_000
 const LOCK_REASON = 'En edición desde Qomu'
@@ -146,6 +151,19 @@ async function folderFor(
     cache.set(driveFolderId, undefined)
     return undefined
   }
+  // Si la carpeta ya existía en Qomu sin enlace (creada antes de conectar
+  // Drive), se adopta en lugar de duplicarla.
+  const matched = await db.findUnlinkedFolder(
+    env,
+    connection.workspaceId,
+    parentId ?? null,
+    meta.name,
+  )
+  if (matched) {
+    await db.setFolderDriveId(env, connection.workspaceId, matched.id, driveFolderId)
+    cache.set(driveFolderId, matched.id)
+    return matched.id
+  }
   const folder = await db.insertFolder(env, {
     id: crypto.randomUUID().replace(/-/g, ''),
     workspace_id: connection.workspaceId,
@@ -232,6 +250,105 @@ async function pullIntoQomu(
   return fileId
 }
 
+/**
+ * Espeja en Qomu la desaparición de una carpeta de Drive (borrada o movida
+ * fuera del árbol): los archivos pasan a la papelera —recuperables— y se
+ * eliminan las filas de la carpeta y sus subcarpetas.
+ */
+async function removeLocalFolder(
+  env: Env,
+  workspaceId: string,
+  folderId: string,
+): Promise<void> {
+  const [folders, files] = await Promise.all([
+    db.listFolders(env, workspaceId),
+    db.listFiles(env, workspaceId),
+  ])
+  const ids = [folderId]
+  for (let i = 0; i < ids.length; i += 1) {
+    for (const folder of folders) {
+      if (folder.parentId === ids[i] && !ids.includes(folder.id)) ids.push(folder.id)
+    }
+  }
+  const inside = files.filter((file) => file.folderId && ids.includes(file.folderId))
+  for (const file of inside) {
+    if (file.trashedAt) continue
+    await db.updateFile(env, workspaceId, file.id, {
+      trashed_at: new Date().toISOString(),
+      drive_id: null,
+      read_only: false,
+      folder_id: null,
+    })
+    await db.deleteDriveLink(env, workspaceId, file.id)
+  }
+  const depth = (id: string): number => {
+    let level = 0
+    let current = folders.find((folder) => folder.id === id)
+    while (current?.parentId) {
+      level += 1
+      current = folders.find((folder) => folder.id === current?.parentId)
+    }
+    return level
+  }
+  const ordered = [...ids].sort((a, b) => depth(b) - depth(a))
+  for (const id of ordered) await db.deleteFolderRow(env, workspaceId, id)
+}
+
+/** Sincroniza una carpeta de Drive con su equivalente en Qomu. */
+async function pullFolder(
+  env: Env,
+  file: DriveFile,
+  options: PullOptions,
+): Promise<void> {
+  const workspaceId = options.connection.workspaceId
+  const existing = await db.findFolderByDriveId(env, workspaceId, file.id)
+
+  if (file.trashed) {
+    if (existing) await removeLocalFolder(env, workspaceId, existing.id)
+    return
+  }
+
+  const parentDriveId = file.parents?.[0]
+  const parentId = parentDriveId
+    ? await folderFor(env, options.connection, options.token, parentDriveId, options.folders)
+    : null
+  if (parentId === undefined) {
+    if (existing) await removeLocalFolder(env, workspaceId, existing.id)
+    return
+  }
+
+  if (!existing) {
+    const matched = await db.findUnlinkedFolder(env, workspaceId, parentId, file.name)
+    if (matched) {
+      await db.setFolderDriveId(env, workspaceId, matched.id, file.id)
+      options.folders.set(file.id, matched.id)
+    } else {
+      const folder = await db.insertFolder(env, {
+        id: crypto.randomUUID().replace(/-/g, ''),
+        workspace_id: workspaceId,
+        name: file.name,
+        parent_id: parentId,
+        created_by: options.connection.connectedBy,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        drive_folder_id: file.id,
+      })
+      options.folders.set(file.id, folder.id)
+    }
+    return
+  }
+
+  const patch: { name?: string; parent_id?: string | null; updated_at: string } = {
+    updated_at: new Date().toISOString(),
+  }
+  if (existing.name !== file.name) patch.name = file.name
+  if ((existing.parentId ?? null) !== (parentId ?? null)) patch.parent_id = parentId ?? null
+  if (patch.name !== undefined || patch.parent_id !== undefined) {
+    await db.updateFolder(env, workspaceId, existing.id, patch)
+  }
+  options.folders.set(file.id, existing.id)
+}
+
 async function pullOne(
   env: Env,
   file: DriveFile,
@@ -240,7 +357,7 @@ async function pullOne(
   const kind = driveKindOf(file.mimeType)
   if (file.appProperties?.qomuDeleted === '1') return
   if (kind === 'folder') {
-    await folderFor(env, options.connection, options.token, file.id, options.folders)
+    await pullFolder(env, file, options)
     return
   }
 
@@ -304,12 +421,16 @@ async function bootstrapStep(
 
     if (kind === 'folder') {
       const children = await listChildren(token, id)
-      const next = children
-        .filter((child) => !child.trashed && child.appProperties?.qomuDeleted !== '1')
-        .map((child) =>
-          driveKindOf(child.mimeType) === 'folder' ? `folder:${child.id}` : `file:${child.id}`,
-        )
-      queue = [...next, ...queue]
+      for (const child of children) {
+        if (child.trashed || child.appProperties?.qomuDeleted === '1') continue
+        if (driveKindOf(child.mimeType) === 'folder') {
+          // Las carpetas vacías también deben existir en Qomu.
+          await pullFolder(env, child, options)
+          queue.push(`folder:${child.id}`)
+        } else {
+          queue.push(`file:${child.id}`)
+        }
+      }
       await db.updateDriveConnection(env, workspaceId, { bootstrap: queue })
       continue
     }
@@ -358,6 +479,15 @@ async function pullChanges(
   const result = await listChanges(token, connection.pageToken, PULL_LIMIT)
   for (const change of result.changes) {
     if (change.removed) {
+      const folder = await db.findFolderByDriveId(
+        env,
+        connection.workspaceId,
+        change.fileId,
+      )
+      if (folder) {
+        await removeLocalFolder(env, connection.workspaceId, folder.id)
+        continue
+      }
       const link = await db.getDriveLinkByDriveId(env, connection.workspaceId, change.fileId)
       if (link) await mirrorRemoval(env, connection.workspaceId, link.fileId)
       continue
@@ -556,6 +686,80 @@ async function pushLocal(
       summary.errors.push(`${file.name}: ${describe(error)}`)
     }
   }
+
+  await pushMissing(env, connection, token, files, links, summary)
+}
+
+/**
+ * Crea en Drive lo que solo existe en Qomu: carpetas (padres primero) y
+ * archivos locales sin enlace (los anteriores a conectar Drive). Va por
+ * ciclos para no agotar el límite de subpeticiones.
+ */
+async function pushMissing(
+  env: Env,
+  connection: db.DriveConnection,
+  token: string,
+  files: db.FileMeta[],
+  links: db.DriveLink[],
+  summary: SyncSummary,
+): Promise<void> {
+  const workspaceId = connection.workspaceId
+  const folders = await db.listFolders(env, workspaceId)
+  const byId = new Map(folders.map((folder) => [folder.id, folder]))
+  const depth = (folder: db.FileFolder): number => {
+    let level = 0
+    let current: db.FileFolder | undefined = folder
+    const seen = new Set<string>()
+    while (current?.parentId && !seen.has(current.id)) {
+      seen.add(current.id)
+      current = byId.get(current.parentId)
+      level += 1
+    }
+    return level
+  }
+
+  const pending = folders.filter((folder) => !folder.driveFolderId)
+  pending.sort((a, b) => depth(a) - depth(b))
+  let created = 0
+  for (const folder of pending) {
+    if (created >= MIRROR_FOLDER_LIMIT) break
+    const parent = folder.parentId ? byId.get(folder.parentId) : null
+    if (parent && !parent.driveFolderId) continue // su padre se crea en otro ciclo
+    try {
+      const driveFolder = await createFolder(
+        token,
+        folder.name,
+        parent?.driveFolderId ?? connection.rootFolderId,
+      )
+      await db.setFolderDriveId(env, workspaceId, folder.id, driveFolder.id)
+      if (parent) parent.driveFolderId = driveFolder.id
+      folder.driveFolderId = driveFolder.id
+      created += 1
+    } catch (error) {
+      summary.errors.push(`${folder.name}: ${describe(error)}`)
+    }
+  }
+
+  const linked = new Set(links.map((link) => link.fileId))
+  const missing = files.filter(
+    (file) => !file.trashedAt && !file.readOnly && !file.driveId && !linked.has(file.id),
+  )
+  let uploaded = 0
+  for (const file of missing) {
+    if (uploaded >= MIRROR_FILE_LIMIT) break
+    try {
+      const bytes = await db.getObject(env, db.objectPath(workspaceId, file.id))
+      if (!bytes) {
+        summary.errors.push(`${file.name}: no hay contenido local que subir`)
+        continue
+      }
+      await uploadFileToDrive(env, connection, token, file, bytes)
+      uploaded += 1
+      summary.pushed += 1
+    } catch (error) {
+      summary.errors.push(`${file.name}: ${describe(error)}`)
+    }
+  }
 }
 
 export async function syncWorkspace(env: Env, workspaceId: string): Promise<SyncSummary> {
@@ -714,6 +918,148 @@ export async function writeLinkedText(
   return applyDocxText(bytes, text)
 }
 
+/** Carpeta de Drive de una carpeta de Qomu; la crea (y a sus padres) si falta. */
+async function ensureDriveFolder(
+  env: Env,
+  connection: db.DriveConnection,
+  token: string,
+  folderId: string | null,
+  depth = 0,
+): Promise<string> {
+  if (!folderId) return connection.rootFolderId
+  if (depth > MAX_FOLDER_DEPTH) throw new Error('La carpeta tiene demasiados niveles.')
+  const folder = await db.getFolder(env, connection.workspaceId, folderId)
+  if (!folder) return connection.rootFolderId
+  if (folder.driveFolderId) return folder.driveFolderId
+  const parentId = await ensureDriveFolder(env, connection, token, folder.parentId, depth + 1)
+  const created = await createFolder(token, folder.name, parentId)
+  await db.setFolderDriveId(env, connection.workspaceId, folderId, created.id)
+  return created.id
+}
+
+/** Crea en Drive la carpeta de Qomu (incluidos sus padres) si aún no existe. */
+export async function createFolderInDrive(
+  env: Env,
+  workspaceId: string,
+  folderId: string,
+): Promise<void> {
+  const connection = await db.getDriveConnection(env, workspaceId)
+  if (!connection || connection.status !== 'active' || !connection.rootFolderId) return
+  const token = await accessToken(env, connection)
+  if (!token) return
+  await ensureDriveFolder(env, connection, token, folderId)
+}
+
+/** Refleja en Drive el nombre o la ubicación de una carpeta de Qomu. */
+export async function updateFolderInDrive(
+  env: Env,
+  workspaceId: string,
+  folderId: string,
+  previous: { name: string; parentId: string | null },
+  next: { name: string; parentId: string | null },
+): Promise<void> {
+  const connection = await db.getDriveConnection(env, workspaceId)
+  if (!connection || connection.status !== 'active') return
+  const folder = await db.getFolder(env, workspaceId, folderId)
+  if (!folder?.driveFolderId) return
+  const token = await accessToken(env, connection)
+  if (!token) return
+  const patch: Record<string, unknown> = {}
+  if (next.name !== previous.name) patch.name = next.name
+  if ((next.parentId ?? null) !== (previous.parentId ?? null)) {
+    patch.addParents = await ensureDriveFolder(env, connection, token, next.parentId)
+    patch.removeParents = await ensureDriveFolder(env, connection, token, previous.parentId)
+  }
+  if (Object.keys(patch).length > 0) {
+    await updateMetadata(token, folder.driveFolderId, patch)
+  }
+}
+
+/** Mueve a la papelera de Drive la carpeta de Qomu (si está enlazada). */
+export async function trashDriveFolder(
+  env: Env,
+  workspaceId: string,
+  folderId: string,
+): Promise<boolean> {
+  const connection = await db.getDriveConnection(env, workspaceId)
+  if (!connection || connection.status !== 'active') return false
+  const folder = await db.getFolder(env, workspaceId, folderId)
+  if (!folder?.driveFolderId) return false
+  const token = await accessToken(env, connection)
+  if (!token) return false
+  try {
+    await setTrashed(token, folder.driveFolderId, true)
+  } catch (error) {
+    // Si ya no existe en Drive, el espejo ya está conseguido.
+    if (error instanceof DriveError && error.status === 404) return true
+    throw error
+  }
+  return true
+}
+
+/** Refleja en Drive el nombre o la ubicación de un archivo de Qomu. */
+export async function updateFileInDrive(
+  env: Env,
+  workspaceId: string,
+  fileId: string,
+  previous: { name: string; folderId: string | null },
+  next: { name: string; folderId: string | null },
+): Promise<void> {
+  const connection = await db.getDriveConnection(env, workspaceId)
+  if (!connection || connection.status !== 'active') return
+  const link = await db.getDriveLink(env, workspaceId, fileId)
+  if (!link) return
+  const token = await accessToken(env, connection)
+  if (!token) return
+  const patch: Record<string, unknown> = {}
+  if (next.name !== previous.name) patch.name = next.name
+  if ((next.folderId ?? null) !== (previous.folderId ?? null)) {
+    patch.addParents = await ensureDriveFolder(env, connection, token, next.folderId)
+    patch.removeParents = await ensureDriveFolder(env, connection, token, previous.folderId)
+  }
+  if (Object.keys(patch).length > 0) {
+    await updateMetadata(token, link.driveFileId, patch)
+  }
+}
+
+/** Sube a Drive el contenido de un archivo de Qomu y guarda el enlace. */
+async function uploadFileToDrive(
+  env: Env,
+  connection: db.DriveConnection,
+  token: string,
+  file: db.FileMeta,
+  bytes: Uint8Array,
+): Promise<void> {
+  const parentId = await ensureDriveFolder(env, connection, token, file.folderId)
+  const created = await createFile(token, {
+    name: file.name,
+    parentId,
+    body: bytes,
+    contentType: file.contentType || 'application/octet-stream',
+    appProperties: { qomuFileId: file.id },
+  })
+  const version = Number(created.version ?? 0)
+  const kind = driveKindOf(created.mimeType)
+  await db.saveDriveLink(env, {
+    fileId: file.id,
+    workspaceId: connection.workspaceId,
+    driveFileId: created.id,
+    driveKind: kind === 'folder' ? 'binary' : kind,
+    driveVersion: version,
+    driveRevisionId: null,
+    baseHash: await hashBytes(bytes),
+    baseDriveVersion: version,
+    lastSyncAt: new Date().toISOString(),
+    lastDirection: 'push',
+    conflictOf: null,
+  })
+  await db.updateFile(env, connection.workspaceId, file.id, {
+    drive_id: created.id,
+    read_only: false,
+    updated_at: new Date().toISOString(),
+  })
+}
+
 /** Sube a Drive un archivo creado en Qomu (sin enlace todavía). */
 export async function createFileInDrive(
   env: Env,
@@ -726,35 +1072,7 @@ export async function createFileInDrive(
   if (await db.getDriveLink(env, workspaceId, file.id)) return
   const token = await accessToken(env, connection)
   if (!token) return
-  const folder = file.folderId ? await db.getFolder(env, workspaceId, file.folderId) : null
-  const parentId = folder?.driveFolderId || connection.rootFolderId
-  const created = await createFile(token, {
-    name: file.name,
-    parentId,
-    body: bytes,
-    contentType: file.contentType || 'application/octet-stream',
-    appProperties: { qomuFileId: file.id },
-  })
-  const version = Number(created.version ?? 0)
-  const kind = driveKindOf(created.mimeType)
-  await db.saveDriveLink(env, {
-    fileId: file.id,
-    workspaceId,
-    driveFileId: created.id,
-    driveKind: kind === 'folder' ? 'binary' : kind,
-    driveVersion: version,
-    driveRevisionId: null,
-    baseHash: await hashBytes(bytes),
-    baseDriveVersion: version,
-    lastSyncAt: new Date().toISOString(),
-    lastDirection: 'push',
-    conflictOf: null,
-  })
-  await db.updateFile(env, workspaceId, file.id, {
-    drive_id: created.id,
-    read_only: false,
-    updated_at: new Date().toISOString(),
-  })
+  await uploadFileToDrive(env, connection, token, file, bytes)
 }
 
 /**

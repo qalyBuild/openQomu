@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Env } from '../env'
 import * as db from '../supabase'
-import { openToken } from './crypto'
+import { hashBytes, openToken } from './crypto'
 import * as google from './google'
 import { lockDriveFile, syncWorkspace, unlockDriveFile } from './sync'
 
@@ -72,6 +72,7 @@ describe('candado de edición de Drive', () => {
     )
     vi.mocked(db.listDriveLinks).mockResolvedValue([])
     vi.mocked(db.listFiles).mockResolvedValue([])
+    vi.mocked(db.listFolders).mockResolvedValue([])
     vi.mocked(openToken).mockResolvedValue('refresh')
     vi.mocked(google.refreshAccessToken).mockResolvedValue('access')
     vi.mocked(google.getFile).mockResolvedValue(driveDoc)
@@ -204,5 +205,244 @@ describe('candado de edición de Drive', () => {
     })
     expect(db.deleteDriveLink).toHaveBeenCalledWith(env, workspaceId, fileId)
     expect(db.putObject).not.toHaveBeenCalled()
+  })
+
+  it('crea en Drive las carpetas que solo existen en Qomu', async () => {
+    vi.mocked(hashBytes).mockResolvedValue('hash')
+    vi.mocked(db.listFolders).mockResolvedValue([
+      {
+        id: 'local-folder',
+        workspaceId,
+        name: 'qomu_brand',
+        parentId: null,
+        createdBy: 'user',
+        createdAt: '',
+        updatedAt: '',
+        driveFolderId: null,
+      },
+    ])
+    vi.mocked(google.createFolder).mockResolvedValue({
+      id: 'drive-folder',
+      name: 'qomu_brand',
+      mimeType: 'application/vnd.google-apps.folder',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(google.createFolder).toHaveBeenCalledWith('access', 'qomu_brand', 'root')
+    expect(db.setFolderDriveId).toHaveBeenCalledWith(
+      env,
+      workspaceId,
+      'local-folder',
+      'drive-folder',
+    )
+  })
+
+  it('sube a Drive los archivos Qomu que aún no tienen enlace', async () => {
+    vi.mocked(hashBytes).mockResolvedValue('hash')
+    vi.mocked(db.getObject).mockResolvedValue(new Uint8Array([1, 2, 3]))
+    vi.mocked(db.listFiles).mockResolvedValue([
+      {
+        id: 'local-file',
+        workspaceId,
+        name: 'LEEME.md',
+        path: 'supabase://workspace/local-file',
+        url: '',
+        size: 3,
+        contentType: 'text/markdown',
+        uploadedBy: 'user',
+        createdAt: '',
+        updatedAt: '',
+        folderId: null,
+        trashedAt: null,
+        backend: 'supabase',
+        driveId: null,
+        readOnly: false,
+      },
+    ])
+    vi.mocked(google.createFile).mockResolvedValue({
+      id: 'drive-file-2',
+      name: 'LEEME.md',
+      mimeType: 'text/markdown',
+      version: '1',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(summary.pushed).toBe(1)
+    expect(google.createFile).toHaveBeenCalledWith(
+      'access',
+      expect.objectContaining({ name: 'LEEME.md', parentId: 'root' }),
+    )
+    expect(db.saveDriveLink).toHaveBeenCalledWith(
+      env,
+      expect.objectContaining({ fileId: 'local-file', driveFileId: 'drive-file-2' }),
+    )
+    expect(db.updateFile).toHaveBeenCalledWith(
+      env,
+      workspaceId,
+      'local-file',
+      expect.objectContaining({ drive_id: 'drive-file-2' }),
+    )
+  })
+
+  it('elimina en Qomu una carpeta borrada en Drive con su contenido', async () => {
+    const folderA = {
+      id: 'folder-a',
+      workspaceId,
+      name: 'Proyecto',
+      parentId: null,
+      createdBy: 'user',
+      createdAt: '',
+      updatedAt: '',
+      driveFolderId: 'drive-folder-a',
+    }
+    const folderB = {
+      id: 'folder-b',
+      workspaceId,
+      name: 'Sub',
+      parentId: 'folder-a',
+      createdBy: 'user',
+      createdAt: '',
+      updatedAt: '',
+      driveFolderId: 'drive-folder-b',
+    }
+    vi.mocked(db.listFolders).mockResolvedValue([folderA, folderB])
+    vi.mocked(db.findFolderByDriveId).mockResolvedValue(folderA)
+    vi.mocked(db.listFiles).mockResolvedValue([
+      {
+        id: 'inside',
+        workspaceId,
+        name: 'nota.md',
+        path: 'supabase://workspace/inside',
+        url: '',
+        size: 1,
+        contentType: 'text/markdown',
+        uploadedBy: 'user',
+        createdAt: '',
+        updatedAt: '',
+        folderId: 'folder-b',
+        trashedAt: null,
+        backend: 'supabase',
+        driveId: 'drive-inside',
+        readOnly: false,
+      },
+    ])
+    vi.mocked(google.listChanges).mockResolvedValue({
+      changes: [
+        {
+          fileId: 'drive-folder-a',
+          file: {
+            id: 'drive-folder-a',
+            name: 'Proyecto',
+            mimeType: 'application/vnd.google-apps.folder',
+            trashed: true,
+          },
+        },
+      ],
+      nextPageToken: 'next',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.updateFile).toHaveBeenCalledWith(env, workspaceId, 'inside', {
+      trashed_at: '2026-11-19T12:00:00.000Z',
+      drive_id: null,
+      read_only: false,
+      folder_id: null,
+    })
+    expect(db.deleteDriveLink).toHaveBeenCalledWith(env, workspaceId, 'inside')
+    expect(db.deleteFolderRow).toHaveBeenCalledWith(env, workspaceId, 'folder-b')
+    expect(db.deleteFolderRow).toHaveBeenCalledWith(env, workspaceId, 'folder-a')
+  })
+
+  it('adopta una carpeta local sin enlace en lugar de duplicarla', async () => {
+    const local = {
+      id: 'local-folder',
+      workspaceId,
+      name: 'Proyecto',
+      parentId: null,
+      createdBy: 'user',
+      createdAt: '',
+      updatedAt: '',
+      driveFolderId: null,
+    }
+    vi.mocked(db.listFolders).mockResolvedValue([local])
+    vi.mocked(db.findFolderByDriveId).mockResolvedValue(null)
+    vi.mocked(db.findUnlinkedFolder).mockResolvedValue(local)
+    vi.mocked(google.createFolder).mockResolvedValue({
+      id: 'drive-created',
+      name: 'Proyecto',
+      mimeType: 'application/vnd.google-apps.folder',
+    })
+    vi.mocked(google.listChanges).mockResolvedValue({
+      changes: [
+        {
+          fileId: 'drive-folder-a',
+          file: {
+            id: 'drive-folder-a',
+            name: 'Proyecto',
+            mimeType: 'application/vnd.google-apps.folder',
+            parents: ['root'],
+            trashed: false,
+          },
+        },
+      ],
+      nextPageToken: 'next',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.setFolderDriveId).toHaveBeenCalledWith(
+      env,
+      workspaceId,
+      'local-folder',
+      'drive-folder-a',
+    )
+    expect(db.insertFolder).not.toHaveBeenCalled()
+  })
+
+  it('renombra en Qomu una carpeta que cambia de nombre en Drive', async () => {
+    const folderA = {
+      id: 'folder-a',
+      workspaceId,
+      name: 'Viejo',
+      parentId: null,
+      createdBy: 'user',
+      createdAt: '',
+      updatedAt: '',
+      driveFolderId: 'drive-folder-a',
+    }
+    vi.mocked(db.listFolders).mockResolvedValue([folderA])
+    vi.mocked(db.findFolderByDriveId).mockResolvedValue(folderA)
+    vi.mocked(google.listChanges).mockResolvedValue({
+      changes: [
+        {
+          fileId: 'drive-folder-a',
+          file: {
+            id: 'drive-folder-a',
+            name: 'Nuevo',
+            mimeType: 'application/vnd.google-apps.folder',
+            parents: ['root'],
+            trashed: false,
+          },
+        },
+      ],
+      nextPageToken: 'next',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.updateFolder).toHaveBeenCalledWith(
+      env,
+      workspaceId,
+      'folder-a',
+      expect.objectContaining({ name: 'Nuevo' }),
+    )
   })
 })

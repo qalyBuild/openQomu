@@ -317,7 +317,7 @@ export async function updateFolder(
   env: Env,
   workspaceId: string,
   folderId: string,
-  patch: Partial<Pick<FolderRow, 'name' | 'parent_id' | 'updated_at'>>,
+  patch: Partial<Pick<FolderRow, 'name' | 'parent_id' | 'updated_at' | 'drive_folder_id'>>,
 ): Promise<FileFolder | null> {
   const response = await rest(
     env,
@@ -751,6 +751,31 @@ export async function findFolderByDriveId(
   const response = await rest(
     env,
     `/file_folders?workspace_id=eq.${encodeURIComponent(workspaceId)}&drive_folder_id=eq.${encodeURIComponent(driveFolderId)}&select=*`,
+  )
+  if (!response.ok) throw new Error(`No se pudo leer la carpeta (${response.status}).`)
+  const rows = (await response.json()) as FolderRow[]
+  return rows[0] ? mapFolder(rows[0]) : null
+}
+
+/**
+ * Carpeta local equivalente a una de Drive cuando todavía no tiene enlace:
+ * mismo padre y mismo nombre. Permite adoptar carpetas creadas antes de
+ * conectar Drive en lugar de duplicarlas.
+ */
+export async function findUnlinkedFolder(
+  env: Env,
+  workspaceId: string,
+  parentId: string | null,
+  name: string,
+): Promise<FileFolder | null> {
+  const parent = parentId
+    ? `parent_id=eq.${encodeURIComponent(parentId)}`
+    : 'parent_id=is.null'
+  // Sin distinguir mayúsculas, como la unicidad de nombres en Qomu.
+  const pattern = name.replace(/\\/g, '\\\\').replace(/\*/g, '\\*')
+  const response = await rest(
+    env,
+    `/file_folders?workspace_id=eq.${encodeURIComponent(workspaceId)}&${parent}&name=ilike.${encodeURIComponent(pattern)}&drive_folder_id=is.null&select=*&limit=1`,
   )
   if (!response.ok) throw new Error(`No se pudo leer la carpeta (${response.status}).`)
   const rows = (await response.json()) as FolderRow[]
