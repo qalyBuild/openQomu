@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -26,6 +27,8 @@ interface WorkspaceDataValue {
   folders: FileFolder[]
   loading: boolean
   can: (action: PermissionAction) => boolean
+  /** Recarga archivos y carpetas (tras sincronizar Drive, por ejemplo). */
+  refreshFiles: () => Promise<void>
 }
 
 const WorkspaceDataContext = createContext<WorkspaceDataValue | null>(null)
@@ -90,6 +93,15 @@ export function WorkspaceDataProvider({
     [role],
   )
 
+  const refreshFiles = useCallback(async () => {
+    const [nextFiles, nextFolders] = await Promise.all([
+      container.files.list(workspace.id),
+      container.fileFolders.list(workspace.id),
+    ])
+    setAllFiles(nextFiles)
+    setFolders(nextFolders)
+  }, [container, workspace.id])
+
   const normalizedFiles = useMemo(() => {
     const validFolders = new Set((folders ?? []).map((folder) => folder.id))
     return (allFiles ?? []).map((file) =>
@@ -114,6 +126,7 @@ export function WorkspaceDataProvider({
       // usable en lugar de quedarse cargando para siempre.
       loading: [members, allChannels, boards, pages].some((value) => value === null),
       can,
+      refreshFiles,
     }),
     [
       allChannels,
@@ -125,6 +138,7 @@ export function WorkspaceDataProvider({
       members,
       normalizedFiles,
       pages,
+      refreshFiles,
       role,
       uid,
       workspace,
