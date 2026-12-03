@@ -172,6 +172,13 @@ function AppGate() {
   return <Navigate to={`/w/${target.id}/dashboard`} replace />
 }
 
+function WorkspaceFallback() {
+  const { workspaceId = '' } = useParams()
+  // Absoluto: una ruta desconocida bajo /w/… no debe resolverse en relativo
+  // (producía /dashboard/dashboard/… en bucle).
+  return <Navigate to={`/w/${workspaceId}/dashboard`} replace />
+}
+
 function JoinRedirect() {
   const { code = '' } = useParams()
   // En instancia cerrada el código solo se canjea desde el panel de acceso,
@@ -229,7 +236,7 @@ export function App({ container }: { container: AppContainer }) {
                           <Route path="members" element={<MembersPage />} />
                           <Route path="themes" element={<ThemesPage />} />
                           <Route path="settings" element={<SettingsPage />} />
-                          <Route path="*" element={<Navigate to="dashboard" replace />} />
+                          <Route path="*" element={<WorkspaceFallback />} />
                         </Route>
                       </Route>
                       <Route path="*" element={<NotFoundPage />} />
