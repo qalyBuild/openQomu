@@ -39,6 +39,7 @@ import { PRIORITY_META, PRIORITY_VALUES } from '@/domain/entities/identity'
 import { defaultTaskColumnId, isDependentsColumn } from '@/domain/entities/kanban'
 import { MAX_TASK_LABELS, validateTaskDependencies } from '@/domain/services/task-service'
 import { formatBytes } from '@/domain/services/file-service'
+import { ensureAttachmentsFolder } from '@/domain/services/attachment-folder-service'
 import { useContainer } from '@/app/auth-provider'
 import { useWorkspaceData } from '@/app/workspace-data-provider'
 import { UserAvatar } from '@/presentation/components/common/user-avatar'
@@ -135,12 +136,13 @@ export function TaskCreateDialog({
     setProgress(0)
     try {
       const nextIds = [...draft.attachmentIds]
+      const folderId = await ensureAttachmentsFolder(container.fileFolders, workspace.id, uid)
       for (const file of Array.from(list)) {
         const meta = await container.files.upload(
           workspace.id,
           { name: file.name, size: file.size, contentType: file.type, data: file },
           uid,
-          { onProgress: setProgress },
+          { folderId, onProgress: setProgress },
         )
         setUploadedFiles((current) => ({ ...current, [meta.id]: meta }))
         nextIds.push(meta.id)

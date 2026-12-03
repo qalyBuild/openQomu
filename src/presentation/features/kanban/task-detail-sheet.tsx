@@ -49,6 +49,7 @@ import { MAX_TASK_LABELS, validateTaskDependencies } from '@/domain/services/tas
 import { canDeleteTask } from '@/domain/services/permission-service'
 import { formatTaskDeletionNotice } from '@/domain/services/task-retention'
 import { formatBytes, isImageFile } from '@/domain/services/file-service'
+import { ensureAttachmentsFolder } from '@/domain/services/attachment-folder-service'
 import { formatRelative } from '@/lib/date'
 import { useAuth, useContainer } from '@/app/auth-provider'
 import { useWorkspaceData } from '@/app/workspace-data-provider'
@@ -242,12 +243,17 @@ export function TaskDetailSheet({
     setProgress(0)
     try {
       const nextIds = [...task.attachmentIds]
+      const folderId = await ensureAttachmentsFolder(
+        container.fileFolders,
+        workspace.id,
+        session.id,
+      )
       for (const file of Array.from(fileList)) {
         const meta = await container.files.upload(
           workspace.id,
           { name: file.name, size: file.size, contentType: file.type, data: file },
           session.id,
-          { onProgress: setProgress },
+          { folderId, onProgress: setProgress },
         )
         nextIds.push(meta.id)
       }
