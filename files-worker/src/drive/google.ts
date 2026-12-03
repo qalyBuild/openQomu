@@ -174,10 +174,13 @@ export function listChanges(token: string, pageToken: string, pageSize: number):
 
 export async function listChildren(token: string, folderId: string): Promise<DriveFile[]> {
   const files: DriveFile[] = []
+  // En las consultas de Drive, las barras invertidas y las comillas simples
+  // se escapan en ese orden para no dejar el literal abierto.
+  const escapedFolder = folderId.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
   let pageToken: string | undefined
   do {
     const query = new URLSearchParams({
-      q: `'${folderId.replace(/'/g, "\\'")}' in parents and trashed = false`,
+      q: `'${escapedFolder}' in parents and trashed = false`,
       fields: `nextPageToken,files(${FILE_FIELDS})`,
       pageSize: '100',
       supportsAllDrives: 'true',
