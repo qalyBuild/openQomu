@@ -83,6 +83,21 @@ async function accessToken(env: Env, connection: db.DriveConnection): Promise<st
   }
 }
 
+/**
+ * Copia espejo de un archivo que deja de pertenecer al árbol sincronizado
+ * (movido fuera de la carpeta o eliminado de forma permanente en Drive).
+ * Se mueve a la papelera de Qomu y pierde el enlace para que pueda
+ * recuperarse como archivo local sin volver a sincronizarse.
+ */
+async function mirrorRemoval(env: Env, workspaceId: string, fileId: string): Promise<void> {
+  await db.updateFile(env, workspaceId, fileId, {
+    trashed_at: new Date().toISOString(),
+    drive_id: null,
+    read_only: false,
+  })
+  await db.deleteDriveLink(env, workspaceId, fileId)
+}
+
 function contentTypeFor(kind: DriveKind, mimeType: string): string {
   if (kind === 'doc') return 'text/markdown'
   if (kind === 'sheet') return 'text/csv'
@@ -240,6 +255,18 @@ async function pullOne(
   }
   if (file.trashed) return
 
+  // Si el archivo ya no cuelga del árbol sincronizado (lo movieron fuera de la
+  // carpeta), la copia pasa a la papelera de Qomu en lugar de quedarse como
+  // residuo. Los archivos ajenos sin enlace se ignoran sin registrar error.
+  const parentDriveId = file.parents?.[0]
+  const folderId = parentDriveId
+    ? await folderFor(env, options.connection, options.token, parentDriveId, options.folders)
+    : null
+  if (folderId === undefined) {
+    if (link) await mirrorRemoval(env, workspaceId, link.fileId)
+    return
+  }
+
   // Nunca pisar una edición local: de eso se encarga pushLocal con las tres bandas.
   if (link) {
     const bytes = await db.getObject(env, db.objectPath(workspaceId, link.fileId))
@@ -332,11 +359,7 @@ async function pullChanges(
   for (const change of result.changes) {
     if (change.removed) {
       const link = await db.getDriveLinkByDriveId(env, connection.workspaceId, change.fileId)
-      if (link) {
-        await db.updateFile(env, connection.workspaceId, link.fileId, {
-          trashed_at: new Date().toISOString(),
-        })
-      }
+      if (link) await mirrorRemoval(env, connection.workspaceId, link.fileId)
       continue
     }
     if (!change.file) continue

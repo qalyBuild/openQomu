@@ -158,7 +158,7 @@ With `VITE_DRIVE_ENABLED=true` and the Supabase backend, a workspace can sync wi
 3. Enable the Worker cron (every minute) for the sync cycle in `files-worker/wrangler.jsonc` (`triggers.crons`), or call `POST /admin/drive/tick` with `x-admin-secret`.
 4. In Settings → Storage, connect Drive and set the root folder.
 
-The sync never overwrites blindly: if both sides changed, it keeps a copy with a conflict suffix. Docs and docx are edited from openQomu; Sheets, Slides and binaries are read-only.
+The sync never overwrites blindly: if both sides changed, it keeps a copy with a conflict suffix. Docs and docx are edited from openQomu; Sheets, Slides and binaries are read-only. If a file leaves the synced folder or is deleted in Drive, its copy moves to the openQomu trash and stops being linked (it can be restored as a local file).
 
 Alternatives without a Worker: `VITE_FILE_STORAGE=firestore` (small files, ≤700 KB) or `VITE_FILE_STORAGE=storage` with Firebase Storage (Blaze plan).
 
