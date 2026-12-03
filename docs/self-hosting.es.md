@@ -202,7 +202,7 @@ cd android
 
 3. Firma: copia `android/keystore.properties.example` a `android/keystore.properties` y rellénalo, o pasa los valores como secretos de CI: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`.
    La verificación de App Links necesita `public/.well-known/assetlinks.json` con tu nombre de paquete y las huellas de tu certificado de firma. Parte de `public/.well-known/assetlinks.json.example`; el archivo real está ignorado por git porque identifica tu certificado de publicación.
-4. Publica la APK y define `VITE_APK_URL` para que la app ofrezca actualizaciones. Sin esa variable la sección Android se oculta.
+4. Publica la APK y define `VITE_APK_URL` para que la app ofrezca actualizaciones. Sin esa variable la sección Android se oculta. El Worker opcional de `apk-worker/` sirve la APK desde un KV de Cloudflare (ver su README).
 
 Cambiar el identificador implica una instalación nueva; no puede actualizar una app publicada con otro identificador.
 

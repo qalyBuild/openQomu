@@ -202,7 +202,7 @@ cd android
 
 3. Signing: copy `android/keystore.properties.example` to `android/keystore.properties` and fill it, or provide the values as `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets in CI.
    App Links verification needs `public/.well-known/assetlinks.json` with your own package name and signing certificate fingerprints. Start from `public/.well-known/assetlinks.json.example`; the real file is git-ignored because it identifies your release certificate.
-4. Publish the APK and set `VITE_APK_URL` so the app can offer updates. Without that variable the Android section is hidden.
+4. Publish the APK and set `VITE_APK_URL` so the app can offer updates. Without that variable the Android section is hidden. The optional `apk-worker/` serves it from a Cloudflare KV namespace (see its README).
 
 Changing the application ID means a new installation; it cannot upgrade an app published under another ID.
 
