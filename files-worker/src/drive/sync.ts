@@ -191,6 +191,26 @@ interface PullOptions {
   budget: { used: number }
 }
 
+/**
+ * Carpeta de Qomu para los padres de un elemento de Drive.
+ * Devuelve `undefined` si está fuera del árbol: la raíz de «Mi unidad» llega
+ * sin `parents`, así que no debe confundirse con la raíz de Qomu.
+ */
+async function folderForParents(
+  env: Env,
+  connection: db.DriveConnection,
+  token: string,
+  parents: string[] | undefined,
+  cache: Map<string, string | null | undefined>,
+): Promise<string | null | undefined> {
+  if (!parents || parents.length === 0) return undefined
+  for (const parent of parents) {
+    const folderId = await folderFor(env, connection, token, parent, cache)
+    if (folderId !== undefined) return folderId
+  }
+  return undefined
+}
+
 /** Guarda el contenido remoto en Qomu y refresca el enlace. */
 async function pullIntoQomu(
   env: Env,
@@ -201,10 +221,7 @@ async function pullIntoQomu(
 ): Promise<string> {
   const { token, connection, folders } = options
   const workspaceId = connection.workspaceId
-  const parentDriveId = file.parents?.[0]
-  const folderId = parentDriveId
-    ? await folderFor(env, connection, token, parentDriveId, folders)
-    : null
+  const folderId = await folderForParents(env, connection, token, file.parents, folders)
   if (folderId === undefined) throw new Error('El archivo cuelga de una carpeta ajena a la raíz.')
 
   const name = qomuName(file.name, kind)
@@ -219,7 +236,7 @@ async function pullIntoQomu(
       name,
       size: content.byteLength,
       updated_at: file.modifiedTime ?? new Date().toISOString(),
-      ...(parentDriveId ? { folder_id: folderId } : {}),
+      ...(file.parents?.length ? { folder_id: folderId } : {}),
     })
   } else {
     const now = new Date().toISOString()
@@ -314,10 +331,13 @@ async function pullFolder(
     return
   }
 
-  const parentDriveId = file.parents?.[0]
-  const parentId = parentDriveId
-    ? await folderFor(env, options.connection, options.token, parentDriveId, options.folders)
-    : null
+  const parentId = await folderForParents(
+    env,
+    options.connection,
+    options.token,
+    file.parents,
+    options.folders,
+  )
   if (parentId === undefined) {
     if (existing) await removeLocalFolder(env, workspaceId, existing.id)
     return
@@ -379,12 +399,16 @@ async function pullOne(
   if (file.trashed) return
 
   // Si el archivo ya no cuelga del árbol sincronizado (lo movieron fuera de la
-  // carpeta), la copia pasa a la papelera de Qomu en lugar de quedarse como
-  // residuo. Los archivos ajenos sin enlace se ignoran sin registrar error.
-  const parentDriveId = file.parents?.[0]
-  const folderId = parentDriveId
-    ? await folderFor(env, options.connection, options.token, parentDriveId, options.folders)
-    : null
+  // carpeta o vive en la raíz de Mi unidad), la copia pasa a la papelera de
+  // Qomu en lugar de quedarse como residuo. Los archivos ajenos sin enlace se
+  // ignoran sin registrar error.
+  const folderId = await folderForParents(
+    env,
+    options.connection,
+    options.token,
+    file.parents,
+    options.folders,
+  )
   if (folderId === undefined) {
     if (link) await mirrorRemoval(env, workspaceId, link.fileId)
     return
@@ -936,7 +960,13 @@ async function reconcileTree(
     }
     for (const link of state.links) {
       if (state.seenFiles.has(link.driveFileId)) continue
-      if (now - Date.parse(link.lastSyncAt) < SWEEP_GRACE_MS) continue
+      // Solo se protege lo que acabamos de subir (Drive puede tardar en
+      // indexarlo). Un enlace creado por un pull solo existe si el archivo
+      // estaba dentro del árbol, así que si no aparece es un residuo.
+      if (
+        link.lastDirection === 'push' &&
+        now - Date.parse(link.lastSyncAt) < SWEEP_GRACE_MS
+      ) continue
       const local = state.fileById.get(link.fileId)
       if (local && !local.trashedAt) await mirrorRemoval(env, workspaceId, link.fileId)
       else await db.deleteDriveLink(env, workspaceId, link.fileId)
