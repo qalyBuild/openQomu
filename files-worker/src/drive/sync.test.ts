@@ -573,4 +573,162 @@ describe('candado de edición de Drive', () => {
       expect.objectContaining({ name: 'nota.txt', folder_id: null, drive_id: 'drive-new' }),
     )
   })
+
+  it('ignora los cambios de archivos de la raíz de Mi unidad', async () => {
+    vi.mocked(google.listChanges).mockResolvedValue({
+      changes: [
+        {
+          fileId: 'drive-outside',
+          file: {
+            id: 'drive-outside',
+            name: 'Bug Tracker.csv',
+            mimeType: 'text/csv',
+            version: '9',
+            trashed: false,
+          },
+        },
+      ],
+      nextPageToken: 'next',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.insertFile).not.toHaveBeenCalled()
+    expect(google.downloadFile).not.toHaveBeenCalled()
+    expect(google.exportFile).not.toHaveBeenCalled()
+  })
+
+  it('manda a la papelera un enlace cuyo archivo vive en la raíz de Mi unidad', async () => {
+    vi.mocked(db.listFiles).mockResolvedValue([
+      {
+        id: 'file',
+        workspaceId,
+        name: 'Bug Tracker.csv',
+        path: 'supabase://workspace/file',
+        url: '',
+        size: 10,
+        contentType: 'text/csv',
+        uploadedBy: 'user',
+        createdAt: '',
+        updatedAt: '',
+        folderId: null,
+        trashedAt: null,
+        backend: 'supabase',
+        driveId: 'drive-outside',
+        readOnly: false,
+      },
+    ])
+    vi.mocked(db.listDriveLinks).mockResolvedValue([
+      {
+        workspaceId,
+        fileId: 'file',
+        driveFileId: 'drive-outside',
+        driveKind: 'sheet',
+        driveVersion: 9,
+        driveRevisionId: null,
+        baseHash: 'hash',
+        baseDriveVersion: 9,
+        lastSyncAt: '2026-11-01T00:00:00.000Z',
+        lastDirection: 'pull',
+        conflictOf: null,
+      },
+    ])
+    vi.mocked(google.listChanges).mockResolvedValue({
+      changes: [
+        {
+          fileId: 'drive-outside',
+          file: {
+            id: 'drive-outside',
+            name: 'Bug Tracker',
+            mimeType: 'application/vnd.google-apps.spreadsheet',
+            version: '10',
+            trashed: false,
+          },
+        },
+      ],
+      nextPageToken: 'next',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.updateFile).toHaveBeenCalledWith(env, workspaceId, 'file', {
+      trashed_at: '2026-11-19T12:00:00.000Z',
+      drive_id: null,
+      read_only: false,
+    })
+    expect(db.deleteDriveLink).toHaveBeenCalledWith(env, workspaceId, 'file')
+    expect(google.exportFile).not.toHaveBeenCalled()
+  })
+
+  it('elimina en Qomu una carpeta de la raíz de Mi unidad', async () => {
+    const local = {
+      id: 'folder-outside',
+      workspaceId,
+      name: 'Carpeta',
+      parentId: null,
+      createdBy: 'user',
+      createdAt: '',
+      updatedAt: '',
+      driveFolderId: 'drive-outside-folder',
+    }
+    vi.mocked(db.listFolders).mockResolvedValue([local])
+    vi.mocked(db.findFolderByDriveId).mockResolvedValue(local)
+    vi.mocked(google.listChanges).mockResolvedValue({
+      changes: [
+        {
+          fileId: 'drive-outside-folder',
+          file: {
+            id: 'drive-outside-folder',
+            name: 'Carpeta',
+            mimeType: 'application/vnd.google-apps.folder',
+            trashed: false,
+          },
+        },
+      ],
+      nextPageToken: 'next',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.deleteFolderRow).toHaveBeenCalledWith(env, workspaceId, 'folder-outside')
+    expect(db.insertFolder).not.toHaveBeenCalled()
+  })
+
+  it('importa si alguno de los padres está dentro del árbol', async () => {
+    vi.mocked(hashBytes).mockResolvedValue('hash')
+    vi.mocked(google.downloadFile).mockResolvedValue(new Uint8Array([1]))
+    vi.mocked(google.getFile).mockResolvedValue({
+      id: 'fuera',
+      name: 'Fuera',
+      mimeType: 'application/vnd.google-apps.folder',
+      parents: undefined,
+    })
+    vi.mocked(google.listChanges).mockResolvedValue({
+      changes: [
+        {
+          fileId: 'drive-new',
+          file: {
+            id: 'drive-new',
+            name: 'nota.txt',
+            mimeType: 'text/plain',
+            parents: ['fuera', 'root'],
+            version: '1',
+            trashed: false,
+          },
+        },
+      ],
+      nextPageToken: 'next',
+    })
+
+    const summary = await syncWorkspace(env, workspaceId)
+
+    expect(summary.errors).toEqual([])
+    expect(db.insertFile).toHaveBeenCalledWith(
+      env,
+      expect.objectContaining({ name: 'nota.txt', folder_id: null, drive_id: 'drive-new' }),
+    )
+  })
 })
