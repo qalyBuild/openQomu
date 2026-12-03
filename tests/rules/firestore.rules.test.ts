@@ -1133,3 +1133,22 @@ describe('instancia cerrada (invite_only)', () => {
     )
   })
 })
+
+describe('marcas de lectura de archivos', () => {
+  it('solo el dueño avanza su marca y nunca retrocede', async () => {
+    await seedWorkspace()
+    const bob = dbFor(BOB)
+    const ref = doc(bob, 'workspaces', WS, 'fileReads', BOB)
+    const now = Date.now()
+    await assertSucceeds(setDoc(ref, { through: now - 5000 }))
+    await assertSucceeds(getDoc(ref))
+    // No se puede retroceder ni adelantar al futuro.
+    await assertFails(setDoc(ref, { through: now - 9000 }))
+    await assertFails(setDoc(ref, { through: now + 999_999_999 }))
+    await assertSucceeds(updateDoc(ref, { through: now - 1000 }))
+    // Campos extra y marcas de otras personas quedan bloqueados.
+    await assertFails(setDoc(ref, { through: now - 500, extra: true }))
+    await assertFails(setDoc(doc(bob, 'workspaces', WS, 'fileReads', ALICE), { through: now - 1000 }))
+    await assertFails(deleteDoc(ref))
+  })
+})
