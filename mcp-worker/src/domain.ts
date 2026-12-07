@@ -34,12 +34,40 @@ export interface BoardColumn {
   isDone: boolean
 }
 
+export const DEFAULT_BOARD_COLUMNS: BoardColumn[] = [
+  { id: 'dependents', name: 'Dependientes', color: '#ef4444', isDone: false },
+  { id: 'todo', name: 'Por hacer', color: '#94a3b8', isDone: false },
+  { id: 'doing', name: 'En curso/rechazadas', color: '#8b5cf6', isDone: false },
+  { id: 'review', name: 'En revisión', color: '#f59e0b', isDone: false },
+  { id: 'done', name: 'Hecho', color: '#10b981', isDone: true },
+]
+
+export const BOARD_STATUSES = ['normal', 'paused', 'deprecated'] as const
+export type BoardStatus = (typeof BOARD_STATUSES)[number]
+
 export interface Board {
   id: string
   workspaceId: string
   name: string
   description: string
+  status: BoardStatus
   columns: BoardColumn[]
+  hiddenLabels: string[]
+  customLabels: string[]
+  createdAt: string
+  createdBy: string
+}
+
+export interface FileMeta {
+  id: string
+  workspaceId: string
+  name: string
+  size: number
+  contentType: string
+  uploadedBy: string
+  createdAt: string
+  url: string
+  trashedAt: string | null
 }
 
 export interface Task {
@@ -74,6 +102,7 @@ export interface TaskComment {
   authorPhotoURL: string | null
   body: string
   createdAt: string
+  editedAt?: string | null
 }
 
 export class ValidationError extends Error {}
@@ -198,10 +227,31 @@ export function mapBoard(
     workspaceId,
     name: asString(data.name, 'Tablero'),
     description: asString(data.description),
+    status: BOARD_STATUSES.includes(data.status as BoardStatus)
+      ? (data.status as BoardStatus)
+      : 'normal',
     columns:
       columns.length > 0
         ? columns
         : [{ id: 'todo', name: 'Por hacer', color: '#94a3b8', isDone: false }],
+    hiddenLabels: asStringArray(data.hiddenLabels),
+    customLabels: asStringArray(data.customLabels),
+    createdAt: asString(data.createdAt, new Date().toISOString()),
+    createdBy: asString(data.createdBy),
+  }
+}
+
+export function mapFile(id: string, workspaceId: string, data: Record<string, unknown>): FileMeta {
+  return {
+    id,
+    workspaceId,
+    name: asString(data.name, 'archivo'),
+    size: asNumber(data.size),
+    contentType: asString(data.contentType, 'application/octet-stream'),
+    uploadedBy: asString(data.uploadedBy),
+    createdAt: asString(data.createdAt, new Date().toISOString()),
+    url: asString(data.url),
+    trashedAt: asNullableString(data.trashedAt),
   }
 }
 
@@ -253,11 +303,134 @@ export function mapComment(
     authorPhotoURL: asNullableString(data.authorPhotoURL),
     body: asString(data.body),
     createdAt: asString(data.createdAt, new Date().toISOString()),
+    editedAt: asNullableString(data.editedAt),
   }
 }
 
 export function uniqueIds(values: string[] | undefined): string[] {
   return [...new Set((values ?? []).map((value) => value.trim()).filter(Boolean))]
+}
+
+export function isReviewColumn(column: Pick<BoardColumn, 'id' | 'name'>): boolean {
+  return column.id === 'review' || /revis|review/i.test(column.name)
+}
+
+export function isTaskCompleted(task: Task, columns: BoardColumn[]): boolean {
+  return Boolean(task.completedAt) || Boolean(columns.find((column) => column.id === task.columnId)?.isDone)
+}
+
+export interface BoardSummary {
+  total: number
+  completed: number
+  open: number
+  overdue: number
+  byColumn: Record<string, number>
+  completionRate: number
+}
+
+function isOverdue(dueDate: string | null, now: Date): boolean {
+  if (!dueDate) return false
+  return dueDate < now.toISOString().slice(0, 10)
+}
+
+export function summarizeBoard(
+  tasks: Task[],
+  columns: BoardColumn[],
+  now: Date = new Date(),
+): BoardSummary {
+  const total = tasks.length
+  const completed = tasks.filter((task) => isTaskCompleted(task, columns)).length
+  const open = tasks.filter(
+    (task) => !isTaskCompleted(task, columns) && task.priority !== 'paused',
+  ).length
+  const overdue = tasks.filter(
+    (task) =>
+      !isTaskCompleted(task, columns) && task.priority !== 'paused' && isOverdue(task.dueDate, now),
+  ).length
+  const byColumn: Record<string, number> = {}
+  for (const column of columns) byColumn[column.id] = 0
+  for (const task of tasks) byColumn[task.columnId] = (byColumn[task.columnId] ?? 0) + 1
+  return {
+    total,
+    completed,
+    open,
+    overdue,
+    byColumn,
+    completionRate: total === 0 ? 0 : Math.round((completed / total) * 100),
+  }
+}
+
+/** Mismas reglas que la app: un miembro solo borra sus tareas; admin y owner, cualquiera. */
+export function canDeleteTask(role: Member['role'], task: Task, uid: string): boolean {
+  return task.createdBy === uid || role === 'owner' || role === 'admin'
+}
+
+export function canManageBoard(role: Member['role'], board: Board, uid: string): boolean {
+  return role === 'owner' || role === 'admin' || board.createdBy === uid
+}
+
+export function canEditComment(comment: TaskComment, uid: string): boolean {
+  return comment.authorId === uid
+}
+
+export function canDeleteComment(
+  role: Member['role'],
+  task: Task,
+  comment: TaskComment,
+  uid: string,
+): boolean {
+  return (
+    comment.authorId === uid ||
+    task.createdBy === uid ||
+    role === 'owner' ||
+    role === 'admin'
+  )
+}
+
+export function validateBoardName(value: unknown): string {
+  if (typeof value !== 'string') throw new ValidationError('El nombre del tablero es obligatorio.')
+  const name = value.trim()
+  if (name.length < 2 || name.length > 60) {
+    throw new ValidationError('El nombre del tablero debe tener entre 2 y 60 caracteres.')
+  }
+  return name
+}
+
+export function validateColumns(columns: BoardColumn[]): BoardColumn[] {
+  if (columns.length === 0) throw new ValidationError('El tablero necesita al menos una columna.')
+  const ids = new Set<string>()
+  return columns.map((column) => {
+    const id = column.id.trim()
+    const name = column.name.trim()
+    if (!id || !name) throw new ValidationError('Cada columna necesita id y nombre.')
+    if (ids.has(id)) throw new ValidationError('Las columnas no pueden repetir identificador.')
+    ids.add(id)
+    return { id, name, color: column.color || '#94a3b8', isDone: Boolean(column.isDone) }
+  })
+}
+
+export function assertColumnRemovable(
+  column: BoardColumn,
+  columns: BoardColumn[],
+  tasks: Task[],
+): void {
+  if (columns.length <= 1) throw new ValidationError('El tablero necesita al menos una columna.')
+  if (isDependentsColumn(column)) {
+    throw new ValidationError('La columna Dependientes no se puede eliminar.')
+  }
+  if (tasks.some((task) => task.columnId === column.id)) {
+    throw new ValidationError('Mueve las tareas antes de eliminar esta columna.')
+  }
+}
+
+export function normalizeBoardLabels(value: unknown): string[] {
+  if (!Array.isArray(value)) throw new ValidationError('Las etiquetas del tablero no son válidas.')
+  const labels = uniqueIds(value.map((item) => String(item).trim().toLowerCase()))
+  for (const label of labels) {
+    if (label.length > 24) throw new ValidationError('Cada etiqueta admite máximo 24 caracteres.')
+  }
+  if (labels.length > 50) throw new ValidationError('El tablero admite máximo 50 etiquetas.')
+  return labels
 }
 
 export function validateTitle(value: unknown): string {
@@ -347,46 +520,37 @@ export function moveTasks(
   const movingIndex = sourceTasks.findIndex((candidate) => candidate.id === taskId)
   if (movingIndex === -1) throw new NotFoundError('La tarea no existe.')
   const [moving] = sourceTasks.splice(movingIndex, 1)
-  const safeIndex = Math.max(0, Math.min(toIndex, targetTasks.length))
-  targetTasks.splice(safeIndex, 0, moving)
 
-  const updated = new Map<string, Task>()
-  const commit = (list: Task[], column: BoardColumn, isTarget: boolean) => {
-    list.forEach((candidate, index) => {
-      const isMoving = candidate.id === taskId
-      let completedAt = candidate.completedAt
-      if (isMoving) {
-        completedAt = column.isDone ? (candidate.completedAt ?? now) : null
-      }
-      const reviewerId = isMoving && column.isDone ? null : candidate.reviewerId
-      // La relación solo existe mientras la tarea está en Dependientes.
-      const dependsOnTaskIds =
-        isMoving && !isDependentsColumn(targetColumn)
-          ? EMPTY_TASK_IDS
-          : candidate.dependsOnTaskIds
-      const needsUpdate =
-        candidate.order !== index ||
-        (isMoving && candidate.completedAt !== completedAt) ||
-        candidate.reviewerId !== reviewerId ||
-        candidate.dependsOnTaskIds !== dependsOnTaskIds ||
-        (isMoving && candidate.updatedAt !== now) ||
-        (isTarget && isMoving && candidate.columnId !== column.id)
-      if (!needsUpdate) return
-      updated.set(candidate.id, {
-        ...candidate,
-        columnId: column.id,
-        order: index,
+  const safeIndex = Math.max(0, Math.min(toIndex, targetTasks.length))
+  const previous = targetTasks[safeIndex - 1]
+  const next = targetTasks[safeIndex]
+  // Orden fraccional: solo se reescribe la tarea movida, no toda la columna.
+  const order =
+    previous && next
+      ? (previous.order + next.order) / 2
+      : next
+        ? next.order - 1
+        : previous
+          ? previous.order + 1
+          : 0
+  const completedAt = targetColumn.isDone ? (moving.completedAt ?? now) : null
+  const reviewerId = targetColumn.isDone ? null : moving.reviewerId
+  const dependsOnTaskIds = isDependentsColumn(targetColumn) ? moving.dependsOnTaskIds : EMPTY_TASK_IDS
+
+  const updated = new Map<string, Task>([
+    [
+      taskId,
+      {
+        ...moving,
+        columnId: targetColumn.id,
+        order,
         completedAt,
         reviewerId,
         dependsOnTaskIds,
-        updatedAt: isMoving ? now : candidate.updatedAt,
-      })
-    })
-  }
-
-  const sourceColumn = columns.find((column) => column.id === fromColumnId)
-  if (sourceColumn && fromColumnId !== toColumnId) commit(sourceTasks, sourceColumn, false)
-  commit(targetTasks, targetColumn, true)
+        updatedAt: now,
+      },
+    ],
+  ])
 
   // Al completar una tarea, sus dependientes salen de Dependientes cuando todas están hechas.
   if (targetColumn.isDone && !task.completedAt) {

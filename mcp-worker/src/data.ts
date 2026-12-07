@@ -4,11 +4,14 @@ import { getDocument, listCollection, queryCollection } from './firestore'
 import {
   ForbiddenError,
   NotFoundError,
+  ValidationError,
   mapBoard,
+  mapFile,
   mapMember,
   mapTask,
   mapWorkspace,
   type Board,
+  type FileMeta,
   type Member,
   type Task,
   type Workspace,
@@ -80,6 +83,48 @@ export async function listWorkspacesForUser(
     .sort((a, b) => a.name.localeCompare(b.name, 'es'))
 }
 
+/** Ahorra una llamada: si el token solo pertenece a un espacio, no hace falta indicarlo. */
+export async function resolveWorkspaceId(
+  env: Env,
+  uid: string,
+  workspaceId?: string,
+): Promise<string> {
+  if (workspaceId) return workspaceId
+  const workspaces = await listWorkspacesForUser(env, uid)
+  if (workspaces.length === 1) return workspaces[0].id
+  if (workspaces.length === 0) throw new NotFoundError('No perteneces a ningún espacio.')
+  throw new ValidationError('Indica workspaceId: perteneces a varios espacios.')
+}
+
+export function filePath(workspaceId: string, fileId: string): string {
+  return `workspaces/${workspaceId}/files/${fileId}`
+}
+
+export async function listFiles(env: Env, workspaceId: string): Promise<FileMeta[]> {
+  const documents = await listCollection<Record<string, unknown>>(
+    env,
+    `workspaces/${workspaceId}`,
+    'files',
+    ['name', 'size', 'contentType', 'uploadedBy', 'createdAt', 'url', 'trashedAt'],
+  )
+  return documents
+    .map((document) => mapFile(document.id, workspaceId, document.data))
+    .filter((file) => !file.trashedAt)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
+
+export async function requireFile(
+  env: Env,
+  workspaceId: string,
+  fileId: string,
+): Promise<FileMeta> {
+  const document = await getDocument<Record<string, unknown>>(env, filePath(workspaceId, fileId))
+  if (!document) throw new NotFoundError('El archivo no existe.')
+  const file = mapFile(document.id, workspaceId, document.data)
+  if (file.trashedAt) throw new ValidationError('El archivo está en la papelera.')
+  return file
+}
+
 export async function requireWorkspace(env: Env, workspaceId: string): Promise<Workspace> {
   const document = await getDocument<Record<string, unknown>>(env, `workspaces/${workspaceId}`)
   if (!document) throw new NotFoundError('El espacio no existe.')
@@ -121,11 +166,17 @@ export async function requireBoard(
   return mapBoard(document.id, workspaceId, document.data)
 }
 
-export async function listTasks(env: Env, workspaceId: string, boardId: string): Promise<Task[]> {
+export async function listTasks(
+  env: Env,
+  workspaceId: string,
+  boardId: string,
+  fieldPaths?: string[],
+): Promise<Task[]> {
   const documents = await listCollection<Record<string, unknown>>(
     env,
     boardPath(workspaceId, boardId),
     'tasks',
+    fieldPaths,
   )
   return documents
     .map((document) => mapTask(document.id, workspaceId, boardId, document.data))

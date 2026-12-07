@@ -27,6 +27,10 @@ let accessTokenCache:
   | null = null
 
 function documentsBase(env: Env): string {
+  if (env.FIREBASE_EMULATOR_HOST) {
+    const host = env.FIREBASE_EMULATOR_HOST.replace(/\/$/, '')
+    return `${host}/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`
+  }
   return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`
 }
 
@@ -38,12 +42,12 @@ function encodePath(path: string): string {
     .join('/')
 }
 
-function documentResource(env: Env, path: string): string {
-  return `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${encodePath(path)}`
+function documentsResource(env: Env): string {
+  return `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`
 }
 
-function documentName(env: Env, path: string): string {
-  return `${documentsBase(env)}/${encodePath(path)}`
+function documentResource(env: Env, path: string): string {
+  return `${documentsResource(env)}/${encodePath(path)}`
 }
 
 function idFromName(name: string | undefined): string {
@@ -102,16 +106,16 @@ async function firestoreFetch(
   init: RequestInit = {},
   retry = true,
 ): Promise<Response> {
-  const token = await getAccessToken(env)
+  const token = env.FIREBASE_EMULATOR_HOST ? null : await getAccessToken(env)
   const response = await fetch(`${documentsBase(env)}${path}`, {
     ...init,
     headers: {
       ...(init.headers ?? {}),
-      authorization: `Bearer ${token}`,
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       'content-type': 'application/json',
     },
   })
-  if (response.status === 401 && retry) {
+  if (response.status === 401 && retry && token) {
     accessTokenCache = null
     return firestoreFetch(env, path, init, false)
   }
@@ -142,6 +146,7 @@ export async function listCollection<T = Record<string, unknown>>(
   env: Env,
   parentPath: string,
   collectionId: string,
+  fieldPaths?: string[],
 ): Promise<Array<StoredDocument<T>>> {
   const results: Array<StoredDocument<T>> = []
   let pageToken: string | undefined
@@ -149,6 +154,7 @@ export async function listCollection<T = Record<string, unknown>>(
     const parent = parentPath ? `/${encodePath(parentPath)}` : ''
     const query = new URLSearchParams({ pageSize: '300' })
     if (pageToken) query.set('pageToken', pageToken)
+    for (const fieldPath of fieldPaths ?? []) query.append('mask.fieldPaths', fieldPath)
     const response = await firestoreFetch(
       env,
       `${parent}/${encodeURIComponent(collectionId)}?${query.toString()}`,
@@ -177,10 +183,10 @@ export async function queryCollection<T = Record<string, unknown>>(
   value: unknown,
   limit = 100,
 ): Promise<Array<StoredDocument<T>>> {
-  const response = await firestoreFetch(env, '/:runQuery', {
+  const response = await firestoreFetch(env, ':runQuery', {
     method: 'POST',
     body: JSON.stringify({
-      parent: parentPath ? documentName(env, parentPath) : documentsBase(env),
+      parent: parentPath ? documentResource(env, parentPath) : documentsResource(env),
       structuredQuery: {
         from: [{ collectionId }],
         where: {
@@ -260,7 +266,7 @@ export async function commitWrites(
     ...deletes.map((deletion) => ({ delete: documentResource(env, deletion.path) })),
   ]
   if (writes.length === 0) return
-  const response = await firestoreFetch(env, '/:commit', {
+  const response = await firestoreFetch(env, ':commit', {
     method: 'POST',
     body: JSON.stringify({ writes }),
   })

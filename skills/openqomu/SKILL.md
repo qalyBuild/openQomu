@@ -257,11 +257,13 @@ npx -y mcp-remote {MCP_URL} \
 - `list_workspaces`
 - `get_workspace`
 - `list_boards`
+- `get_board_summary`: conteos por columna, completadas, abiertas y vencidas.
 - `list_tasks`
 - `get_task`
 - `search_tasks`
 - `list_members`
 - `list_comments`
+- `list_files`: archivos del espacio para usar como adjuntos.
 
 ### Escritura
 
@@ -269,8 +271,19 @@ npx -y mcp-remote {MCP_URL} \
 - `update_task`
 - `assign_reviewer`
 - `move_task`
+- `reject_review`: devuelve una tarea en revisión a una columna abierta y añade el motivo.
 - `add_comment`
+- `update_comment`: solo el autor puede editar su comentario.
+- `delete_comment`: autor, creador de la tarea, admin u owner.
 - `delete_task` (solo con confirmación explícita del usuario)
+- `create_board`
+- `update_board`
+- `create_column`
+- `update_column`
+- `delete_column` (solo columnas vacías; nunca Dependientes)
+- `transfer_task`: mueve una tarea a otro tablero del mismo espacio con sus comentarios.
+
+Si el token pertenece a un solo espacio, `workspaceId` es opcional. Confirma antes de borrar, transferir o cambiar columnas.
 
 ## Flujos
 

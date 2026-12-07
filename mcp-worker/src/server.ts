@@ -8,23 +8,38 @@ import {
   assertWriteScope,
   commentPath,
   listBoards,
+  listFiles,
   listMembers,
   listTasks,
   listWorkspacesForUser,
   requireBoard,
+  requireFile,
   requireMembership,
   requireTask,
   requireWorkspace,
+  resolveWorkspaceId,
   taskPath,
 } from './data'
 import {
+  DEFAULT_BOARD_COLUMNS,
   ForbiddenError,
   NotFoundError,
   ValidationError,
+  assertColumnRemovable,
+  canDeleteComment,
+  canDeleteTask,
+  canEditComment,
+  canManageBoard,
+  isDependentsColumn,
+  isReviewColumn,
   mapComment,
-  nextTaskOrder,
   moveTasks,
+  nextTaskOrder,
+  normalizeBoardLabels,
+  summarizeBoard,
   uniqueIds,
+  validateBoardName,
+  validateColumns,
   validateDescription,
   validateDependencies,
   validateDueDate,
@@ -32,6 +47,7 @@ import {
   validatePriority,
   validateTitle,
   type Board,
+  type BoardColumn,
   type Member,
   type Task,
   type TaskComment,
@@ -40,6 +56,7 @@ import type { Env } from './env'
 import {
   commitWrites,
   createDocument,
+  getDocument,
   listCollection,
   updateDocument,
 } from './firestore'
@@ -52,8 +69,25 @@ const INSTRUCTIONS = `openQomu es un espacio de trabajo con espacios, tableros, 
 - Las tareas tienen assigneeIds (responsables) y reviewerId (responsable de revisión).
 - Al mover una tarea a una columna isDone, reviewerId se borra.
 - Nunca inventes IDs. Resuelve primero espacios, tableros y tareas.
+- Si el token pertenece a un solo espacio puedes omitir workspaceId.
 - No borres ni transfieras datos sin confirmación explícita del usuario.
 - Si una herramienta devuelve un error de permisos, explícalo y no intentes saltarlo.`
+
+const TASK_LIST_FIELDS = [
+  'title',
+  'description',
+  'columnId',
+  'order',
+  'assigneeIds',
+  'reviewerId',
+  'dependsOnTaskIds',
+  'priority',
+  'dueDate',
+  'labels',
+  'createdAt',
+  'updatedAt',
+  'completedAt',
+]
 
 function auth(): AuthProps {
   const props = getMcpAuthContext()?.props as AuthProps | undefined
@@ -61,10 +95,10 @@ function auth(): AuthProps {
   return props
 }
 
+/** Respuesta compacta: sin duplicar el JSON en structuredContent. */
 function ok(data: Record<string, unknown>) {
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
-    structuredContent: data,
+    content: [{ type: 'text' as const, text: JSON.stringify(data) }],
   }
 }
 
@@ -129,6 +163,44 @@ function taskFields(task: Task) {
   }
 }
 
+const MOVED_FIELDS = [
+  'columnId',
+  'order',
+  'reviewerId',
+  'completedAt',
+  'dependsOnTaskId',
+  'dependsOnTaskIds',
+  'updatedAt',
+]
+
+async function persistMoved(
+  workspaceId: string,
+  boardId: string,
+  before: Task[],
+  after: Task[],
+): Promise<void> {
+  const changed = after.filter((candidate) => {
+    const previous = before.find((item) => item.id === candidate.id)
+    return !previous || JSON.stringify(previous) !== JSON.stringify(candidate)
+  })
+  await commitWrites(
+    env,
+    changed.map((candidate) => ({
+      path: taskPath(workspaceId, boardId, candidate.id),
+      data: {
+        columnId: candidate.columnId,
+        order: candidate.order,
+        reviewerId: candidate.reviewerId,
+        completedAt: candidate.completedAt,
+        dependsOnTaskId: candidate.dependsOnTaskIds[0] ?? null,
+        dependsOnTaskIds: candidate.dependsOnTaskIds,
+        updatedAt: candidate.updatedAt,
+      },
+      fieldPaths: MOVED_FIELDS,
+    })),
+  )
+}
+
 async function validatePeople(
   workspaceId: string,
   assigneeIds: string[] | undefined,
@@ -153,15 +225,48 @@ async function validatePeople(
   return result
 }
 
+async function validateAttachments(workspaceId: string, ids: string[] | undefined): Promise<string[]> {
+  const unique = uniqueIds(ids)
+  if (unique.length === 0) return unique
+  await Promise.all(unique.map((id) => requireFile(env, workspaceId, id)))
+  return unique
+}
+
 function taskIsDone(task: Task, board: Board): boolean {
   return Boolean(task.completedAt) || Boolean(board.columns.find((column) => column.id === task.columnId)?.isDone)
 }
 
+function boardColumns(board: Board): BoardColumn[] {
+  return board.columns
+}
+
+async function requireComment(
+  workspaceId: string,
+  boardId: string,
+  taskId: string,
+  commentId: string,
+): Promise<TaskComment> {
+  const document = await getDocument<Record<string, unknown>>(
+    env,
+    commentPath(workspaceId, boardId, taskId, commentId),
+  )
+  if (!document) throw new NotFoundError('El comentario no existe.')
+  return mapComment(document.id, workspaceId, boardId, taskId, document.data)
+}
+
 export function createServer(): McpServer {
   const server = new McpServer(
-    { name: 'openqomu', version: '1.0.0' },
+    { name: 'openqomu', version: '1.2.0' },
     { instructions: INSTRUCTIONS },
   )
+
+  async function audit(current: AuthProps, tool: string, workspaceId: string | null, detail: Record<string, unknown>) {
+    await auditWrite(env, current, tool, workspaceId, detail)
+  }
+
+  async function resolve(workspaceId: string | undefined, current: AuthProps): Promise<string> {
+    return resolveWorkspaceId(env, current.uid, workspaceId)
+  }
 
   server.registerTool(
     'list_workspaces',
@@ -190,14 +295,17 @@ export function createServer(): McpServer {
     {
       title: 'Obtener espacio',
       description: 'Devuelve los datos básicos de un espacio y el rol del usuario.',
-      inputSchema: z.object({ workspaceId: z.string().min(1) }),
+      inputSchema: z.object({ workspaceId: z.string().min(1).optional() }),
       annotations: { readOnlyHint: true },
     },
     async ({ workspaceId }) => {
       const current = auth()
       return withErrors(async () => {
-        const membership = await requireMembership(env, workspaceId, current.uid)
-        const workspace = await requireWorkspace(env, workspaceId)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const [membership, workspace] = await Promise.all([
+          requireMembership(env, workspaceIdResolved, current.uid),
+          requireWorkspace(env, workspaceIdResolved),
+        ])
         return {
           workspace: {
             id: workspace.id,
@@ -217,20 +325,49 @@ export function createServer(): McpServer {
     {
       title: 'Listar tableros',
       description: 'Lista los tableros de un espacio con sus columnas.',
-      inputSchema: z.object({ workspaceId: z.string().min(1) }),
+      inputSchema: z.object({ workspaceId: z.string().min(1).optional() }),
       annotations: { readOnlyHint: true },
     },
     async ({ workspaceId }) => {
       const current = auth()
       return withErrors(async () => {
-        await requireMembership(env, workspaceId, current.uid)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
         return {
-          items: (await listBoards(env, workspaceId)).map((board) => ({
+          items: (await listBoards(env, workspaceIdResolved)).map((board) => ({
             id: board.id,
             name: board.name,
             description: board.description,
+            status: board.status,
             columns: board.columns,
+            labels: [...new Set([...board.customLabels])],
           })),
+        }
+      })
+    },
+  )
+
+  server.registerTool(
+    'get_board_summary',
+    {
+      title: 'Resumen del tablero',
+      description: 'Devuelve conteos por columna, completadas, abiertas y vencidas sin listar tareas.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        boardId: z.string().min(1),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId, boardId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const board = await requireBoard(env, workspaceIdResolved, boardId)
+        const tasks = await listTasks(env, workspaceIdResolved, boardId, TASK_LIST_FIELDS)
+        return {
+          board: { id: board.id, name: board.name, columns: board.columns },
+          summary: summarizeBoard(tasks, board.columns),
         }
       })
     },
@@ -241,38 +378,45 @@ export function createServer(): McpServer {
     {
       title: 'Listar tareas',
       description:
-        'Lista tareas de un tablero. Permite filtrar por columna, responsable, reviewer o texto.',
+        'Lista tareas de un tablero. Filtra por columna, responsable, reviewer o texto. Usa offset para paginar.',
       inputSchema: z.object({
-        workspaceId: z.string().min(1),
+        workspaceId: z.string().min(1).optional(),
         boardId: z.string().min(1),
         columnId: z.string().optional(),
         assigneeId: z.string().optional(),
         reviewerId: z.string().optional(),
         query: z.string().optional(),
         limit: z.number().int().min(1).max(100).optional(),
+        offset: z.number().int().min(0).optional(),
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ workspaceId, boardId, columnId, assigneeId, reviewerId, query, limit }) => {
+    async ({ workspaceId, boardId, columnId, assigneeId, reviewerId, query, limit, offset }) => {
       const current = auth()
       return withErrors(async () => {
-        await requireMembership(env, workspaceId, current.uid)
-        await requireBoard(env, workspaceId, boardId)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        await requireBoard(env, workspaceIdResolved, boardId)
         const normalizedQuery = query?.trim().toLowerCase()
-        const tasks = (await listTasks(env, workspaceId, boardId)).filter((task) => {
-          if (columnId && task.columnId !== columnId) return false
-          if (assigneeId && !task.assigneeIds.includes(assigneeId)) return false
-          if (reviewerId && task.reviewerId !== reviewerId) return false
-          if (normalizedQuery) {
-            const haystack = `${task.title} ${task.description} ${task.labels.join(' ')}`.toLowerCase()
-            if (!haystack.includes(normalizedQuery)) return false
-          }
-          return true
-        })
-        const limited = tasks.slice(0, limit ?? 50)
+        const tasks = (await listTasks(env, workspaceIdResolved, boardId, TASK_LIST_FIELDS)).filter(
+          (task) => {
+            if (columnId && task.columnId !== columnId) return false
+            if (assigneeId && !task.assigneeIds.includes(assigneeId)) return false
+            if (reviewerId && task.reviewerId !== reviewerId) return false
+            if (normalizedQuery) {
+              const haystack = `${task.title} ${task.description} ${task.labels.join(' ')}`.toLowerCase()
+              if (!haystack.includes(normalizedQuery)) return false
+            }
+            return true
+          },
+        )
+        const start = offset ?? 0
+        const page = tasks.slice(start, start + (limit ?? 50))
+        const nextOffset = start + page.length < tasks.length ? start + page.length : null
         return {
           total: tasks.length,
-          items: limited.map(taskSummary),
+          items: page.map(taskSummary),
+          nextOffset,
         }
       })
     },
@@ -282,9 +426,9 @@ export function createServer(): McpServer {
     'get_task',
     {
       title: 'Obtener tarea',
-      description: 'Devuelve una tarea completa, incluyendo descripción y adjuntos.',
+      description: 'Devuelve una tarea completa, incluyendo descripción y datos de sus adjuntos.',
       inputSchema: z.object({
-        workspaceId: z.string().min(1),
+        workspaceId: z.string().min(1).optional(),
         boardId: z.string().min(1),
         taskId: z.string().min(1),
       }),
@@ -293,10 +437,27 @@ export function createServer(): McpServer {
     async ({ workspaceId, boardId, taskId }) => {
       const current = auth()
       return withErrors(async () => {
-        await requireMembership(env, workspaceId, current.uid)
-        await requireBoard(env, workspaceId, boardId)
-        const task = await requireTask(env, workspaceId, boardId, taskId)
-        return { task: { ...task } }
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        await requireBoard(env, workspaceIdResolved, boardId)
+        const task = await requireTask(env, workspaceIdResolved, boardId, taskId)
+        const attachments = await Promise.all(
+          task.attachmentIds.map(async (fileId) => {
+            try {
+              const file = await requireFile(env, workspaceIdResolved, fileId)
+              return {
+                id: file.id,
+                name: file.name,
+                size: file.size,
+                contentType: file.contentType,
+                url: file.url,
+              }
+            } catch {
+              return { id: fileId }
+            }
+          }),
+        )
+        return { task: { ...task }, attachments }
       })
     },
   )
@@ -305,32 +466,41 @@ export function createServer(): McpServer {
     'search_tasks',
     {
       title: 'Buscar tareas',
-      description: 'Busca tareas por texto en todos los tableros de un espacio.',
+      description: 'Busca tareas por texto en todos los tableros de un espacio. Usa offset para paginar.',
       inputSchema: z.object({
-        workspaceId: z.string().min(1),
+        workspaceId: z.string().min(1).optional(),
         query: z.string().min(1),
         limit: z.number().int().min(1).max(50).optional(),
+        offset: z.number().int().min(0).optional(),
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ workspaceId, query, limit }) => {
+    async ({ workspaceId, query, limit, offset }) => {
       const current = auth()
       return withErrors(async () => {
-        await requireMembership(env, workspaceId, current.uid)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
         const normalized = query.trim().toLowerCase()
-        const boards = await listBoards(env, workspaceId)
-        const matches: Array<{ board: string; task: ReturnType<typeof taskSummary> }> = []
-        for (const board of boards) {
-          const tasks = await listTasks(env, workspaceId, board.id)
-          for (const task of tasks) {
-            const haystack = `${task.title} ${task.description} ${task.labels.join(' ')}`.toLowerCase()
-            if (!haystack.includes(normalized)) continue
-            matches.push({ board: board.name, task: taskSummary(task) })
-            if (matches.length >= (limit ?? 20)) break
-          }
-          if (matches.length >= (limit ?? 20)) break
+        const boards = await listBoards(env, workspaceIdResolved)
+        const byBoard = await Promise.all(
+          boards.map(async (board) => {
+            const tasks = await listTasks(env, workspaceIdResolved, board.id, TASK_LIST_FIELDS)
+            return tasks
+              .filter((task) => {
+                const haystack = `${task.title} ${task.description} ${task.labels.join(' ')}`.toLowerCase()
+                return haystack.includes(normalized)
+              })
+              .map((task) => ({ board: board.name, task: taskSummary(task) }))
+          }),
+        )
+        const matches = byBoard.flat()
+        const start = offset ?? 0
+        const page = matches.slice(start, start + (limit ?? 20))
+        return {
+          total: matches.length,
+          items: page,
+          nextOffset: start + page.length < matches.length ? start + page.length : null,
         }
-        return { items: matches }
       })
     },
   )
@@ -340,15 +510,16 @@ export function createServer(): McpServer {
     {
       title: 'Listar miembros',
       description: 'Lista los miembros de un espacio y sus roles.',
-      inputSchema: z.object({ workspaceId: z.string().min(1) }),
+      inputSchema: z.object({ workspaceId: z.string().min(1).optional() }),
       annotations: { readOnlyHint: true },
     },
     async ({ workspaceId }) => {
       const current = auth()
       return withErrors(async () => {
-        await requireMembership(env, workspaceId, current.uid)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
         return {
-          items: (await listMembers(env, workspaceId)).map((member: Member) => ({
+          items: (await listMembers(env, workspaceIdResolved)).map((member: Member) => ({
             uid: member.uid,
             displayName: member.displayName,
             photoURL: member.photoURL,
@@ -365,7 +536,7 @@ export function createServer(): McpServer {
       title: 'Listar comentarios',
       description: 'Lista los comentarios de una tarea en orden cronológico.',
       inputSchema: z.object({
-        workspaceId: z.string().min(1),
+        workspaceId: z.string().min(1).optional(),
         boardId: z.string().min(1),
         taskId: z.string().min(1),
       }),
@@ -374,19 +545,54 @@ export function createServer(): McpServer {
     async ({ workspaceId, boardId, taskId }) => {
       const current = auth()
       return withErrors(async () => {
-        await requireMembership(env, workspaceId, current.uid)
-        await requireTask(env, workspaceId, boardId, taskId)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        await requireTask(env, workspaceIdResolved, boardId, taskId)
         const documents = await listCollection<Record<string, unknown>>(
           env,
-          taskPath(workspaceId, boardId, taskId),
+          taskPath(workspaceIdResolved, boardId, taskId),
           'comments',
         )
         const comments = documents
           .map((document) =>
-            mapComment(document.id, workspaceId, boardId, taskId, document.data),
+            mapComment(document.id, workspaceIdResolved, boardId, taskId, document.data),
           )
           .sort((a: TaskComment, b: TaskComment) => a.createdAt.localeCompare(b.createdAt))
         return { items: comments }
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_files',
+    {
+      title: 'Listar archivos',
+      description: 'Lista los archivos del espacio para usarlos como adjuntos o consultar sus datos.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        query: z.string().optional(),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId, query }) => {
+      const current = auth()
+      return withErrors(async () => {
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const normalized = query?.trim().toLowerCase()
+        return {
+          items: (await listFiles(env, workspaceIdResolved))
+            .filter((file) => !normalized || file.name.toLowerCase().includes(normalized))
+            .map((file) => ({
+              id: file.id,
+              name: file.name,
+              size: file.size,
+              contentType: file.contentType,
+              uploadedBy: file.uploadedBy,
+              createdAt: file.createdAt,
+              url: file.url,
+            })),
+        }
       })
     },
   )
@@ -398,7 +604,7 @@ export function createServer(): McpServer {
       description:
         'Crea una tarea en un tablero. Si no se indica columna, usa la primera del tablero. `dependsOnTaskIds` relaciona varias tareas abiertas; la tarea se moverá a Por hacer cuando todas estén hechas.',
       inputSchema: z.object({
-        workspaceId: z.string().min(1),
+        workspaceId: z.string().min(1).optional(),
         boardId: z.string().min(1),
         title: z.string().min(1).max(160),
         description: z.string().max(4000).optional(),
@@ -409,6 +615,7 @@ export function createServer(): McpServer {
         reviewerId: z.string().nullable().optional(),
         dependsOnTaskIds: z.array(z.string()).max(10).optional(),
         labels: z.array(z.string()).optional(),
+        attachmentIds: z.array(z.string()).optional(),
       }),
     },
     async ({
@@ -423,23 +630,26 @@ export function createServer(): McpServer {
       reviewerId,
       dependsOnTaskIds: dependencyInput,
       labels,
+      attachmentIds,
     }) => {
       const current = auth()
       return withErrors(async () => {
         assertWriteScope(current)
-        await requireMembership(env, workspaceId, current.uid)
-        const board = await requireBoard(env, workspaceId, boardId)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const board = await requireBoard(env, workspaceIdResolved, boardId)
         const targetColumnId = columnId ?? board.columns[0]?.id
         const column = board.columns.find((item) => item.id === targetColumnId)
         if (!column) throw new ValidationError('La columna no existe.')
-        const people = await validatePeople(workspaceId, assigneeIds, reviewerId)
-        const tasks = await listTasks(env, workspaceId, boardId)
+        const people = await validatePeople(workspaceIdResolved, assigneeIds, reviewerId)
+        const tasks = await listTasks(env, workspaceIdResolved, boardId)
         const dependencies = validateDependencies(dependencyInput, tasks, board.columns)
+        const attachments = await validateAttachments(workspaceIdResolved, attachmentIds)
         const now = new Date().toISOString()
         const id = crypto.randomUUID()
         const task: Task = {
           id,
-          workspaceId,
+          workspaceId: workspaceIdResolved,
           boardId,
           title: validateTitle(title),
           description: validateDescription(description),
@@ -451,7 +661,7 @@ export function createServer(): McpServer {
           priority: validatePriority(priority),
           dueDate: validateDueDate(dueDate),
           labels: validateLabels(labels),
-          attachmentIds: [],
+          attachmentIds: attachments,
           createdBy: current.uid,
           createdAt: now,
           updatedAt: now,
@@ -459,12 +669,12 @@ export function createServer(): McpServer {
         }
         await createDocument(
           env,
-          `workspaces/${workspaceId}/boards/${boardId}`,
+          `workspaces/${workspaceIdResolved}/boards/${boardId}`,
           'tasks',
           id,
           taskFields(task),
         )
-        await auditWrite(env, current, 'create_task', workspaceId, {
+        await audit(current, 'create_task', workspaceIdResolved, {
           boardId,
           taskId: id,
           title: task.title,
@@ -480,9 +690,9 @@ export function createServer(): McpServer {
     {
       title: 'Actualizar tarea',
       description:
-        'Actualiza título, descripción, prioridad, fecha, responsables, reviewer, etiquetas o dependencias (`dependsOnTaskIds`, solo tareas abiertas).',
+        'Actualiza título, descripción, prioridad, fecha, responsables, reviewer, etiquetas, adjuntos o dependencias (`dependsOnTaskIds`, solo tareas abiertas).',
       inputSchema: z.object({
-        workspaceId: z.string().min(1),
+        workspaceId: z.string().min(1).optional(),
         boardId: z.string().min(1),
         taskId: z.string().min(1),
         title: z.string().min(1).max(160).optional(),
@@ -493,21 +703,30 @@ export function createServer(): McpServer {
         reviewerId: z.string().nullable().optional(),
         dependsOnTaskIds: z.array(z.string()).max(10).optional(),
         labels: z.array(z.string()).optional(),
+        attachmentIds: z.array(z.string()).optional(),
       }),
     },
     async ({ workspaceId, boardId, taskId, ...patch }) => {
       const current = auth()
       return withErrors(async () => {
         assertWriteScope(current)
-        await requireMembership(env, workspaceId, current.uid)
-        const board = await requireBoard(env, workspaceId, boardId)
-        const task = await requireTask(env, workspaceId, boardId, taskId)
-        const tasks = await listTasks(env, workspaceId, boardId)
-        const people = await validatePeople(workspaceId, patch.assigneeIds, patch.reviewerId)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const board = await requireBoard(env, workspaceIdResolved, boardId)
+        const task = await requireTask(env, workspaceIdResolved, boardId, taskId)
+        const tasks = await listTasks(env, workspaceIdResolved, boardId)
+        if (patch.reviewerId && taskIsDone(task, board)) {
+          throw new ValidationError('La tarea ya está completada; no admite reviewer.')
+        }
+        const people = await validatePeople(workspaceIdResolved, patch.assigneeIds, patch.reviewerId)
         const dependsOnTaskIds =
           patch.dependsOnTaskIds === undefined
             ? task.dependsOnTaskIds
             : validateDependencies(patch.dependsOnTaskIds, tasks, board.columns, taskId)
+        const attachments =
+          patch.attachmentIds === undefined
+            ? task.attachmentIds
+            : await validateAttachments(workspaceIdResolved, patch.attachmentIds)
         const updated: Task = {
           ...task,
           title: patch.title === undefined ? task.title : validateTitle(patch.title),
@@ -523,15 +742,16 @@ export function createServer(): McpServer {
           reviewerId: people.reviewerId !== undefined ? people.reviewerId : task.reviewerId,
           dependsOnTaskIds,
           labels: patch.labels === undefined ? task.labels : validateLabels(patch.labels),
+          attachmentIds: attachments,
           updatedAt: new Date().toISOString(),
         }
         if (taskIsDone(updated, board)) updated.reviewerId = null
         await updateDocument(
           env,
-          taskPath(workspaceId, boardId, taskId),
+          taskPath(workspaceIdResolved, boardId, taskId),
           taskFields(updated),
         )
-        await auditWrite(env, current, 'update_task', workspaceId, {
+        await audit(current, 'update_task', workspaceIdResolved, {
           boardId,
           taskId,
           fields: Object.keys(patch),
@@ -548,7 +768,7 @@ export function createServer(): McpServer {
       description:
         'Asigna o quita el responsable de revisión. En tareas completadas no se permite asignarlo.',
       inputSchema: z.object({
-        workspaceId: z.string().min(1),
+        workspaceId: z.string().min(1).optional(),
         boardId: z.string().min(1),
         taskId: z.string().min(1),
         reviewerId: z.string().nullable(),
@@ -558,23 +778,24 @@ export function createServer(): McpServer {
       const current = auth()
       return withErrors(async () => {
         assertWriteScope(current)
-        await requireMembership(env, workspaceId, current.uid)
-        const board = await requireBoard(env, workspaceId, boardId)
-        const task = await requireTask(env, workspaceId, boardId, taskId)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const board = await requireBoard(env, workspaceIdResolved, boardId)
+        const task = await requireTask(env, workspaceIdResolved, boardId, taskId)
         if (reviewerId !== null && taskIsDone(task, board)) {
           throw new ValidationError('La tarea ya está completada; no admite reviewer.')
         }
-        const people = await validatePeople(workspaceId, undefined, reviewerId)
+        const people = await validatePeople(workspaceIdResolved, undefined, reviewerId)
         const updated = {
           ...task,
           reviewerId: people.reviewerId ?? null,
           updatedAt: new Date().toISOString(),
         }
-        await updateDocument(env, taskPath(workspaceId, boardId, taskId), {
+        await updateDocument(env, taskPath(workspaceIdResolved, boardId, taskId), {
           reviewerId: updated.reviewerId,
           updatedAt: updated.updatedAt,
         })
-        await auditWrite(env, current, 'assign_reviewer', workspaceId, {
+        await audit(current, 'assign_reviewer', workspaceIdResolved, {
           boardId,
           taskId,
           reviewerId: updated.reviewerId,
@@ -591,7 +812,7 @@ export function createServer(): McpServer {
       description:
         'Mueve una tarea a una columna. Si la columna es isDone, se limpia el reviewer. El índice es opcional.',
       inputSchema: z.object({
-        workspaceId: z.string().min(1),
+        workspaceId: z.string().min(1).optional(),
         boardId: z.string().min(1),
         taskId: z.string().min(1),
         columnId: z.string().min(1),
@@ -602,46 +823,21 @@ export function createServer(): McpServer {
       const current = auth()
       return withErrors(async () => {
         assertWriteScope(current)
-        await requireMembership(env, workspaceId, current.uid)
-        const board = await requireBoard(env, workspaceId, boardId)
-        const tasks = await listTasks(env, workspaceId, boardId)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const board = await requireBoard(env, workspaceIdResolved, boardId)
+        const tasks = await listTasks(env, workspaceIdResolved, boardId)
         const task = tasks.find((candidate) => candidate.id === taskId)
         if (!task) throw new NotFoundError('La tarea no existe.')
         const targetColumn = board.columns.find((column) => column.id === columnId)
         if (!targetColumn) throw new ValidationError('La columna no existe.')
-        const targetCount = tasks.filter((item) => item.columnId === columnId && item.id !== taskId).length
-        const targetIndex = index ?? targetCount
-        const moved = moveTasks(tasks, taskId, columnId, targetIndex, board.columns)
-        const changed = moved.filter((candidate) => {
-          const previous = tasks.find((item) => item.id === candidate.id)
-          return !previous || JSON.stringify(previous) !== JSON.stringify(candidate)
-        })
-        await commitWrites(
-          env,
-          changed.map((candidate) => ({
-            path: taskPath(workspaceId, boardId, candidate.id),
-            data: {
-              columnId: candidate.columnId,
-              order: candidate.order,
-              reviewerId: candidate.reviewerId,
-              completedAt: candidate.completedAt,
-              dependsOnTaskId: candidate.dependsOnTaskIds[0] ?? null,
-              dependsOnTaskIds: candidate.dependsOnTaskIds,
-              updatedAt: candidate.updatedAt,
-            },
-            fieldPaths: [
-              'columnId',
-              'order',
-              'reviewerId',
-              'completedAt',
-              'dependsOnTaskId',
-              'dependsOnTaskIds',
-              'updatedAt',
-            ],
-          })),
-        )
+        const targetCount = tasks.filter(
+          (item) => item.columnId === columnId && item.id !== taskId,
+        ).length
+        const moved = moveTasks(tasks, taskId, columnId, index ?? targetCount, board.columns)
+        await persistMoved(workspaceIdResolved, boardId, tasks, moved)
         const result = moved.find((candidate) => candidate.id === taskId) ?? task
-        await auditWrite(env, current, 'move_task', workspaceId, {
+        await audit(current, 'move_task', workspaceIdResolved, {
           boardId,
           taskId,
           from: task.columnId,
@@ -653,13 +849,94 @@ export function createServer(): McpServer {
   )
 
   server.registerTool(
+    'reject_review',
+    {
+      title: 'Rechazar revisión',
+      description:
+        'Devuelve una tarea en revisión a una columna abierta y añade un comentario con el motivo.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        boardId: z.string().min(1),
+        taskId: z.string().min(1),
+        reason: z.string().min(1).max(2000),
+        columnId: z.string().min(1).optional(),
+      }),
+    },
+    async ({ workspaceId, boardId, taskId, reason, columnId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const board = await requireBoard(env, workspaceIdResolved, boardId)
+        const tasks = await listTasks(env, workspaceIdResolved, boardId)
+        const task = tasks.find((candidate) => candidate.id === taskId)
+        if (!task) throw new NotFoundError('La tarea no existe.')
+        const currentColumn = board.columns.find((column) => column.id === task.columnId)
+        if (!currentColumn || !isReviewColumn(currentColumn)) {
+          throw new ValidationError('La tarea no está en una columna de revisión.')
+        }
+        const targetColumn = columnId
+          ? board.columns.find((column) => column.id === columnId)
+          : (board.columns.find((column) => column.id === 'doing') ??
+            board.columns.find(
+              (column) =>
+                !column.isDone && !isReviewColumn(column) && !isDependentsColumn(column),
+            ))
+        if (!targetColumn || targetColumn.id === currentColumn.id) {
+          throw new ValidationError('No hay una columna de destino válida.')
+        }
+        const body = `Rechazo de revisión: ${reason.trim()}`
+        if (body.length > 2000) {
+          throw new ValidationError('El motivo no puede superar 2000 caracteres.')
+        }
+        const now = new Date().toISOString()
+        const commentId = crypto.randomUUID()
+        await createDocument(
+          env,
+          taskPath(workspaceIdResolved, boardId, taskId),
+          'comments',
+          commentId,
+          {
+            authorId: current.uid,
+            authorName: membership.displayName,
+            authorPhotoURL: membership.photoURL,
+            body,
+            createdAt: now,
+          },
+        )
+        const moved = moveTasks(
+          tasks,
+          taskId,
+          targetColumn.id,
+          tasks.filter((item) => item.columnId === targetColumn.id && item.id !== taskId).length,
+          board.columns,
+          now,
+        )
+        await persistMoved(workspaceIdResolved, boardId, tasks, moved)
+        const result = moved.find((candidate) => candidate.id === taskId) ?? task
+        await audit(current, 'reject_review', workspaceIdResolved, {
+          boardId,
+          taskId,
+          from: currentColumn.id,
+          to: targetColumn.id,
+        })
+        return {
+          task: { ...result },
+          comment: { id: commentId, authorId: current.uid, body, createdAt: now },
+        }
+      })
+    },
+  )
+
+  server.registerTool(
     'delete_task',
     {
       title: 'Eliminar tarea',
       description:
         'Elimina una tarea y sus comentarios de forma permanente. Úsala solo con confirmación explícita del usuario.',
       inputSchema: z.object({
-        workspaceId: z.string().min(1),
+        workspaceId: z.string().min(1).optional(),
         boardId: z.string().min(1),
         taskId: z.string().min(1),
       }),
@@ -669,12 +946,16 @@ export function createServer(): McpServer {
       const current = auth()
       return withErrors(async () => {
         assertWriteScope(current)
-        await requireMembership(env, workspaceId, current.uid)
-        await requireBoard(env, workspaceId, boardId)
-        const task = await requireTask(env, workspaceId, boardId, taskId)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        await requireBoard(env, workspaceIdResolved, boardId)
+        const task = await requireTask(env, workspaceIdResolved, boardId, taskId)
+        if (!canDeleteTask(membership.role, task, current.uid)) {
+          throw new ForbiddenError('Solo el autor, un admin o el owner pueden eliminar esta tarea.')
+        }
         const comments = await listCollection<Record<string, unknown>>(
           env,
-          taskPath(workspaceId, boardId, taskId),
+          taskPath(workspaceIdResolved, boardId, taskId),
           'comments',
         )
         await commitWrites(
@@ -682,12 +963,12 @@ export function createServer(): McpServer {
           [],
           [
             ...comments.map((comment) => ({
-              path: commentPath(workspaceId, boardId, taskId, comment.id),
+              path: commentPath(workspaceIdResolved, boardId, taskId, comment.id),
             })),
-            { path: taskPath(workspaceId, boardId, taskId) },
+            { path: taskPath(workspaceIdResolved, boardId, taskId) },
           ],
         )
-        await auditWrite(env, current, 'delete_task', workspaceId, {
+        await audit(current, 'delete_task', workspaceIdResolved, {
           boardId,
           taskId,
           title: task.title,
@@ -709,7 +990,7 @@ export function createServer(): McpServer {
       title: 'Añadir comentario',
       description: 'Añade un comentario a una tarea en nombre del usuario del token.',
       inputSchema: z.object({
-        workspaceId: z.string().min(1),
+        workspaceId: z.string().min(1).optional(),
         boardId: z.string().min(1),
         taskId: z.string().min(1),
         body: z.string().min(1).max(2000),
@@ -719,9 +1000,10 @@ export function createServer(): McpServer {
       const current = auth()
       return withErrors(async () => {
         assertWriteScope(current)
-        const membership = await requireMembership(env, workspaceId, current.uid)
-        await requireBoard(env, workspaceId, boardId)
-        await requireTask(env, workspaceId, boardId, taskId)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        await requireBoard(env, workspaceIdResolved, boardId)
+        await requireTask(env, workspaceIdResolved, boardId, taskId)
         const trimmed = body.trim()
         if (!trimmed) throw new ValidationError('El comentario no puede estar vacío.')
         if (trimmed.length > 2000) {
@@ -731,7 +1013,7 @@ export function createServer(): McpServer {
         const now = new Date().toISOString()
         const comment: TaskComment = {
           id,
-          workspaceId,
+          workspaceId: workspaceIdResolved,
           boardId,
           taskId,
           authorId: current.uid,
@@ -742,7 +1024,7 @@ export function createServer(): McpServer {
         }
         await createDocument(
           env,
-          taskPath(workspaceId, boardId, taskId),
+          taskPath(workspaceIdResolved, boardId, taskId),
           'comments',
           id,
           {
@@ -753,13 +1035,398 @@ export function createServer(): McpServer {
             createdAt: comment.createdAt,
           },
         )
-        await auditWrite(env, current, 'add_comment', workspaceId, {
+        await audit(current, 'add_comment', workspaceIdResolved, {
           boardId,
           taskId,
           commentId: id,
           length: trimmed.length,
         })
         return { comment }
+      })
+    },
+  )
+
+  server.registerTool(
+    'update_comment',
+    {
+      title: 'Editar comentario',
+      description: 'Edita el texto de un comentario propio.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        boardId: z.string().min(1),
+        taskId: z.string().min(1),
+        commentId: z.string().min(1),
+        body: z.string().min(1).max(2000),
+      }),
+    },
+    async ({ workspaceId, boardId, taskId, commentId, body }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        await requireTask(env, workspaceIdResolved, boardId, taskId)
+        const comment = await requireComment(workspaceIdResolved, boardId, taskId, commentId)
+        if (!canEditComment(comment, current.uid)) {
+          throw new ForbiddenError('Solo el autor puede editar su comentario.')
+        }
+        const trimmed = body.trim()
+        if (!trimmed) throw new ValidationError('El comentario no puede estar vacío.')
+        const editedAt = new Date().toISOString()
+        await updateDocument(env, commentPath(workspaceIdResolved, boardId, taskId, commentId), {
+          body: trimmed,
+          editedAt,
+        })
+        await audit(current, 'update_comment', workspaceIdResolved, {
+          boardId,
+          taskId,
+          commentId,
+        })
+        return { comment: { ...comment, body: trimmed, editedAt } }
+      })
+    },
+  )
+
+  server.registerTool(
+    'delete_comment',
+    {
+      title: 'Eliminar comentario',
+      description:
+        'Elimina un comentario. Puede hacerlo su autor, el creador de la tarea o un admin.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        boardId: z.string().min(1),
+        taskId: z.string().min(1),
+        commentId: z.string().min(1),
+      }),
+      annotations: { destructiveHint: true, idempotentHint: true },
+    },
+    async ({ workspaceId, boardId, taskId, commentId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const task = await requireTask(env, workspaceIdResolved, boardId, taskId)
+        const comment = await requireComment(workspaceIdResolved, boardId, taskId, commentId)
+        if (!canDeleteComment(membership.role, task, comment, current.uid)) {
+          throw new ForbiddenError('No puedes eliminar este comentario.')
+        }
+        await commitWrites(env, [], [{ path: commentPath(workspaceIdResolved, boardId, taskId, commentId) }])
+        await audit(current, 'delete_comment', workspaceIdResolved, {
+          boardId,
+          taskId,
+          commentId,
+        })
+        return { deleted: true, commentId }
+      })
+    },
+  )
+
+  server.registerTool(
+    'create_board',
+    {
+      title: 'Crear tablero',
+      description: 'Crea un tablero con las columnas por defecto del equipo.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        name: z.string().min(2).max(60),
+        description: z.string().max(500).optional(),
+      }),
+    },
+    async ({ workspaceId, name, description }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const boardName = validateBoardName(name)
+        const existing = await listBoards(env, workspaceIdResolved)
+        if (existing.some((board) => board.name.toLowerCase() === boardName.toLowerCase())) {
+          throw new ValidationError(`El tablero "${boardName}" ya existe.`)
+        }
+        const id = crypto.randomUUID()
+        const now = new Date().toISOString()
+        const board = {
+          name: boardName,
+          description: description?.trim() ?? '',
+          columns: DEFAULT_BOARD_COLUMNS.map((column) => ({ ...column })),
+          createdAt: now,
+          createdBy: current.uid,
+        }
+        await createDocument(env, `workspaces/${workspaceIdResolved}`, 'boards', id, board)
+        await audit(current, 'create_board', workspaceIdResolved, { boardId: id, name: boardName })
+        return { board: { id, workspaceId: workspaceIdResolved, ...board } }
+      })
+    },
+  )
+
+  server.registerTool(
+    'update_board',
+    {
+      title: 'Actualizar tablero',
+      description:
+        'Cambia nombre, descripción, estado o etiquetas del tablero. Requiere rol admin/owner o ser su creador.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        boardId: z.string().min(1),
+        name: z.string().min(2).max(60).optional(),
+        description: z.string().max(500).optional(),
+        status: z.enum(['normal', 'paused', 'deprecated']).optional(),
+        customLabels: z.array(z.string()).max(50).optional(),
+        hiddenLabels: z.array(z.string()).optional(),
+      }),
+    },
+    async ({ workspaceId, boardId, name, description, status, customLabels, hiddenLabels }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const board = await requireBoard(env, workspaceIdResolved, boardId)
+        if (!canManageBoard(membership.role, board, current.uid)) {
+          throw new ForbiddenError('No puedes editar este tablero.')
+        }
+        const patch: Record<string, unknown> = {}
+        if (name !== undefined) {
+          const boardName = validateBoardName(name)
+          const existing = await listBoards(env, workspaceIdResolved)
+          if (
+            existing.some(
+              (item) => item.id !== boardId && item.name.toLowerCase() === boardName.toLowerCase(),
+            )
+          ) {
+            throw new ValidationError(`El tablero "${boardName}" ya existe.`)
+          }
+          patch.name = boardName
+        }
+        if (description !== undefined) patch.description = description.trim()
+        if (status !== undefined) patch.status = status
+        if (customLabels !== undefined) patch.customLabels = normalizeBoardLabels(customLabels)
+        if (hiddenLabels !== undefined) patch.hiddenLabels = uniqueIds(hiddenLabels)
+        if (Object.keys(patch).length === 0) return { board: { ...board } }
+        await updateDocument(env, `workspaces/${workspaceIdResolved}/boards/${boardId}`, patch)
+        await audit(current, 'update_board', workspaceIdResolved, {
+          boardId,
+          fields: Object.keys(patch),
+        })
+        return { board: { ...board, ...patch } }
+      })
+    },
+  )
+
+  server.registerTool(
+    'create_column',
+    {
+      title: 'Crear columna',
+      description: 'Añade una columna al final del tablero y devuelve su id.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        boardId: z.string().min(1),
+        name: z.string().min(1).max(60),
+        color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+        isDone: z.boolean().optional(),
+      }),
+    },
+    async ({ workspaceId, boardId, name, color, isDone }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const board = await requireBoard(env, workspaceIdResolved, boardId)
+        if (!canManageBoard(membership.role, board, current.uid)) {
+          throw new ForbiddenError('No puedes editar este tablero.')
+        }
+        const column: BoardColumn = {
+          id: `col-${crypto.randomUUID().slice(0, 8)}`,
+          name: name.trim(),
+          color: color ?? '#94a3b8',
+          isDone: Boolean(isDone),
+        }
+        const columns = validateColumns([...boardColumns(board), column])
+        await updateDocument(env, `workspaces/${workspaceIdResolved}/boards/${boardId}`, { columns })
+        await audit(current, 'create_column', workspaceIdResolved, { boardId, columnId: column.id })
+        return { column, columns }
+      })
+    },
+  )
+
+  server.registerTool(
+    'update_column',
+    {
+      title: 'Actualizar columna',
+      description: 'Cambia nombre, color o marca de final de una columna.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        boardId: z.string().min(1),
+        columnId: z.string().min(1),
+        name: z.string().min(1).max(60).optional(),
+        color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+        isDone: z.boolean().optional(),
+      }),
+    },
+    async ({ workspaceId, boardId, columnId, name, color, isDone }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const board = await requireBoard(env, workspaceIdResolved, boardId)
+        if (!canManageBoard(membership.role, board, current.uid)) {
+          throw new ForbiddenError('No puedes editar este tablero.')
+        }
+        const columns = boardColumns(board).map((column) =>
+          column.id === columnId
+            ? {
+                ...column,
+                name: name === undefined ? column.name : name.trim(),
+                color: color ?? column.color,
+                isDone: isDone === undefined ? column.isDone : isDone,
+              }
+            : column,
+        )
+        if (!columns.some((column) => column.id === columnId)) {
+          throw new NotFoundError('La columna no existe.')
+        }
+        const validated = validateColumns(columns)
+        await updateDocument(env, `workspaces/${workspaceIdResolved}/boards/${boardId}`, {
+          columns: validated,
+        })
+        await audit(current, 'update_column', workspaceIdResolved, { boardId, columnId })
+        return { column: validated.find((column) => column.id === columnId), columns: validated }
+      })
+    },
+  )
+
+  server.registerTool(
+    'delete_column',
+    {
+      title: 'Eliminar columna',
+      description: 'Elimina una columna vacía. No permite borrar Dependientes ni columnas con tareas.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        boardId: z.string().min(1),
+        columnId: z.string().min(1),
+      }),
+      annotations: { destructiveHint: true, idempotentHint: true },
+    },
+    async ({ workspaceId, boardId, columnId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const board = await requireBoard(env, workspaceIdResolved, boardId)
+        if (!canManageBoard(membership.role, board, current.uid)) {
+          throw new ForbiddenError('No puedes editar este tablero.')
+        }
+        const column = boardColumns(board).find((item) => item.id === columnId)
+        if (!column) throw new NotFoundError('La columna no existe.')
+        const tasks = await listTasks(env, workspaceIdResolved, boardId, TASK_LIST_FIELDS)
+        assertColumnRemovable(column, boardColumns(board), tasks)
+        const columns = boardColumns(board).filter((item) => item.id !== columnId)
+        await updateDocument(env, `workspaces/${workspaceIdResolved}/boards/${boardId}`, { columns })
+        await audit(current, 'delete_column', workspaceIdResolved, { boardId, columnId })
+        return { deleted: true, columnId, columns }
+      })
+    },
+  )
+
+  server.registerTool(
+    'transfer_task',
+    {
+      title: 'Transferir tarea',
+      description:
+        'Mueve una tarea a otro tablero del mismo espacio, con sus comentarios. No copia adjuntos entre espacios.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        boardId: z.string().min(1),
+        taskId: z.string().min(1),
+        targetBoardId: z.string().min(1),
+        targetColumnId: z.string().min(1).optional(),
+        targetWorkspaceId: z.string().min(1).optional(),
+      }),
+    },
+    async ({ workspaceId, boardId, taskId, targetBoardId, targetColumnId, targetWorkspaceId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        if (targetWorkspaceId && targetWorkspaceId !== workspaceIdResolved) {
+          throw new ValidationError(
+            'Mover a otro espacio requiere copiar archivos; hazlo desde la app.',
+          )
+        }
+        const task = await requireTask(env, workspaceIdResolved, boardId, taskId)
+        if (targetBoardId === boardId) {
+          throw new ValidationError('La tarea ya está en ese tablero.')
+        }
+        const targetBoard = await requireBoard(env, workspaceIdResolved, targetBoardId)
+        const column = targetColumnId
+          ? targetBoard.columns.find((item) => item.id === targetColumnId)
+          : (targetBoard.columns.find((item) => item.id === 'todo') ??
+            targetBoard.columns.find((item) => !item.isDone && !isDependentsColumn(item)))
+        if (!column) throw new ValidationError('La columna de destino no existe.')
+        const [targetTasks, members, sourceComments] = await Promise.all([
+          listTasks(env, workspaceIdResolved, targetBoardId),
+          listMembers(env, workspaceIdResolved),
+          listCollection<Record<string, unknown>>(
+            env,
+            taskPath(workspaceIdResolved, boardId, taskId),
+            'comments',
+          ),
+        ])
+        const memberIds = new Set(members.map((member) => member.uid))
+        const now = new Date().toISOString()
+        const id = crypto.randomUUID()
+        const moved: Task = {
+          ...task,
+          id,
+          boardId: targetBoardId,
+          columnId: column.id,
+          order: nextTaskOrder(targetTasks, column.id),
+          assigneeIds: task.assigneeIds.filter((uid) => memberIds.has(uid)),
+          reviewerId:
+            !column.isDone && task.reviewerId && memberIds.has(task.reviewerId)
+              ? task.reviewerId
+              : null,
+          dependsOnTaskIds: [],
+          attachmentIds: task.attachmentIds,
+          createdBy: current.uid,
+          createdAt: now,
+          updatedAt: now,
+          completedAt: column.isDone ? now : null,
+        }
+        await commitWrites(
+          env,
+          [
+            {
+              path: taskPath(workspaceIdResolved, targetBoardId, id),
+              data: taskFields(moved),
+              fieldPaths: Object.keys(taskFields(moved)),
+            },
+            ...sourceComments.map((comment) => ({
+              path: commentPath(workspaceIdResolved, targetBoardId, id, comment.id),
+              data: { ...comment.data, migratedFrom: { workspaceId: workspaceIdResolved, boardId, taskId, commentId: comment.id } },
+              fieldPaths: ['authorId', 'authorName', 'authorPhotoURL', 'body', 'createdAt', 'migratedFrom'],
+            })),
+          ],
+          [
+            ...sourceComments.map((comment) => ({
+              path: commentPath(workspaceIdResolved, boardId, taskId, comment.id),
+            })),
+            { path: taskPath(workspaceIdResolved, boardId, taskId) },
+          ],
+        )
+        await audit(current, 'transfer_task', workspaceIdResolved, {
+          boardId,
+          taskId,
+          targetBoardId,
+          targetTaskId: id,
+        })
+        return { task: { ...moved }, commentsMoved: sourceComments.length }
       })
     },
   )
