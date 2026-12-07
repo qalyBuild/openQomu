@@ -313,9 +313,9 @@ export async function queryCollectionGroupArrayContains<T = Record<string, unkno
     }))
 }
 
-function pathFromName(env: Env, name: string | undefined): string {
+export function pathFromName(env: Env, name: string | undefined): string {
   if (!name) return ''
-  const prefix = `${documentsBase(env)}/`
+  const prefix = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/`
   return name
     .slice(prefix.length)
     .split('/')
