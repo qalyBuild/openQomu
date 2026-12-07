@@ -6,6 +6,7 @@ Español · [English](README.md)
 | --- | --- |
 | [architecture.es.md](architecture.es.md) | Capas, modelo de dominio, adaptadores y flujo de datos |
 | [self-hosting.es.md](self-hosting.es.md) | Modo local, Firebase, hosting estático, Docker y Workers opcionales |
+| [mcp.es.md](mcp.es.md) | Desplegar el servidor MCP propio: Worker, tokens, skill y verificación |
 | [configuration.es.md](configuration.es.md) | Todas las variables de entorno y su efecto |
 | [development.es.md](development.es.md) | Entorno local, pruebas, convenciones y proceso de release |
 | [security.es.md](security.es.md) | Modelo de confianza, reglas, secretos y reporte de fallos |

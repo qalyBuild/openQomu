@@ -128,7 +128,7 @@ Each Worker is independent and only needed if you use its feature.
 
 - **files-worker**: signs URLs and stores binaries in an S3-compatible bucket (B2, R2, MinIO, Wasabi).
 - **push-worker**: sends FCM notifications, purges deleted messages and completed tasks on a one-minute cron.
-- **mcp-worker**: exposes the MCP endpoint and the skill used by AI clients.
+- **mcp-worker**: exposes the MCP endpoint and the skill used by AI clients. Every deployment hosts its own; see [docs/mcp.md](docs/mcp.md).
 
 Each directory has its own README with deployment steps and required secrets.
 

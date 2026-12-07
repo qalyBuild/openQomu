@@ -1,6 +1,6 @@
 # MCP Worker
 
-Remote MCP server for openQomu, deployed on Cloudflare Workers.
+Remote MCP server for openQomu, deployed on Cloudflare Workers. Every deployment hosts its own; there is no public openQomu MCP. Full guide: [`../docs/mcp.md`](../docs/mcp.md).
 
 - Endpoint: `POST /mcp`.
 - Public skill: `GET /skill/SKILL.md` (no authentication).
@@ -8,7 +8,7 @@ Remote MCP server for openQomu, deployed on Cloudflare Workers.
 - Authentication: `Authorization: Bearer openqomu_mcp_...`.
 - Data: Firestore REST with a service account.
 
-The token is created in the app under **Settings → AI**. Only its hash is stored; the secret is shown once.
+The token is created in the app under **Settings → AI**. The Worker looks it up by its SHA-256 hash; only the owner can read the token document.
 
 ## Development
 
@@ -34,10 +34,9 @@ Set `FIREBASE_PROJECT_ID`, `MCP_SERVER_URL` (your deployed URL with `/mcp`) and 
 
 ```bash
 npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
-npx wrangler secret put FIREBASE_PROJECT_ID
 ```
 
-The service account needs `roles/datastore.user`. Configure the app with `VITE_MCP_URL=https://<your-worker-host>/mcp`; when that variable is empty the AI section is hidden.
+The service account needs `roles/datastore.user`. Set `FIREBASE_PROJECT_ID` in `wrangler.jsonc`; it does not need to be a secret. Configure the app with `VITE_MCP_URL=https://<your-worker-host>/mcp`; when that variable is empty the AI section is hidden.
 
 ## Scopes
 

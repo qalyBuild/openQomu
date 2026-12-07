@@ -185,17 +185,20 @@ El Worker expone `/health` y `/notify` y ejecuta un cron de un minuto que proces
 
 ## 7. Worker MCP (opcional)
 
-Expone un servidor MCP remoto para que los clientes de IA lean y actualicen tareas.
+Cada despliegue aloja su propio servidor MCP. No hay un MCP público de openQomu: el MCP alojado de Qomu pertenece a Qomu y no sirve para otras instalaciones.
+
+Guía completa: [mcp.es.md](mcp.es.md).
+
+Resumen:
 
 ```bash
 cd mcp-worker
 npm ci
 npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
-npx wrangler secret put FIREBASE_PROJECT_ID
 npm run deploy
 ```
 
-Configura `MCP_SERVER_URL` con la URL desplegada y `/mcp`, y `MCP_ALLOWED_HOSTS` con tu host. En la app: `VITE_MCP_URL=https://<host-del-worker>/mcp`. La skill se sirve en `/skill/SKILL.md`.
+Configura `FIREBASE_PROJECT_ID`, `MCP_SERVER_URL` con la URL desplegada y `/mcp`, y `MCP_ALLOWED_HOSTS` con tu host. En la app: `VITE_MCP_URL=https://<host-del-worker>/mcp`. La skill se sirve en `/skill/SKILL.md`.
 
 ## 8. App Android (opcional)
 

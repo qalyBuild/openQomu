@@ -128,7 +128,7 @@ Cada Worker es independiente y solo hace falta si usas su funcionalidad.
 
 - **files-worker**: firma URLs y guarda binarios en un bucket compatible con S3 (B2, R2, MinIO, Wasabi).
 - **push-worker**: envía notificaciones FCM, purga los mensajes eliminados y las tareas hechas con un cron de un minuto.
-- **mcp-worker**: expone el endpoint MCP y la skill que consumen los clientes de IA.
+- **mcp-worker**: expone el endpoint MCP y la skill que consumen los clientes de IA. Cada despliegue aloja el suyo; guía en [docs/mcp.es.md](docs/mcp.es.md).
 
 Cada carpeta tiene su propio README con los pasos de despliegue y los secretos necesarios.
 
