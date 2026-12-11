@@ -46,7 +46,7 @@ export function renderRefractionMap(
 
 function createFilter(definitions: SVGDefsElement, scale: number) {
   const filter = document.createElementNS(SVG, 'filter')
-  filter.id = `qomu-lens-${++filterSequence}`
+  filter.id = `openqomu-lens-${++filterSequence}`
   filter.setAttribute('filterUnits', 'objectBoundingBox')
   filter.setAttribute('primitiveUnits', 'userSpaceOnUse')
   filter.setAttribute('color-interpolation-filters', 'sRGB')
@@ -72,7 +72,7 @@ function createFilter(definitions: SVGDefsElement, scale: number) {
 export function supportsBackdropRefraction() {
   // WebKit and Gecko can parse the syntax without applying SVG to the backdrop.
   return /(?:Chrome|Chromium|Edg)\//.test(navigator.userAgent)
-    && CSS.supports('backdrop-filter', 'url("#qomu-lens")')
+    && CSS.supports('backdrop-filter', 'url("#openqomu-lens")')
 }
 
 export function attachGlassRefraction(definitions: SVGDefsElement, material: ResolvedGlass) {

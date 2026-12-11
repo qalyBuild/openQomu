@@ -27,6 +27,7 @@ import { buildPageTree } from '@/domain/services/page-service'
 import { isBoardMuted, type Board } from '@/domain/entities/kanban'
 import { notificationKey } from '@/domain/services/notification-service'
 import { isRecentlyActive } from '@/lib/presence'
+import { PRODUCT_NAME } from '@/config/product'
 import { cn } from '@/lib/utils'
 import { useNotifications } from '@/presentation/features/notifications/notifications-provider'
 import { NotificationBadge } from './notification-badge'
@@ -285,8 +286,8 @@ export function Sidebar({
         <button
           type="button"
           onClick={onSearch}
-          title={collapsed ? 'Buscar en openQomu' : undefined}
-          aria-label={collapsed ? 'Buscar en openQomu' : undefined}
+          title={collapsed ? `Buscar en ${PRODUCT_NAME}` : undefined}
+          aria-label={collapsed ? `Buscar en ${PRODUCT_NAME}` : undefined}
           className={cn(
             'mt-2 flex w-full items-center gap-2 rounded-lg border border-sidebar-border bg-background/50 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:bg-background',
             collapsed && 'h-9 justify-center px-0',
@@ -295,7 +296,7 @@ export function Sidebar({
           <Search className="size-3.5" />
           {!collapsed && (
             <>
-              <span className="flex-1 text-start">Buscar en openQomu…</span>
+              <span className="flex-1 text-start">Buscar en {PRODUCT_NAME}…</span>
               <Kbd className="hidden text-[0.6rem] sm:inline-flex">⌘K</Kbd>
             </>
           )}

@@ -3,6 +3,7 @@ import { Check, ClipboardCopy, Sparkles, Terminal, WandSparkles } from 'lucide-r
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { PRODUCT_NAME } from '@/config/product'
 import { buildInstallSkillPrompt } from '@/content/install-skill-prompt'
 
 const HARNESSES = ['Claude Code', 'OpenCode', 'Cursor', 'Codex', 'Gemini CLI', 'Cline']
@@ -60,7 +61,7 @@ export function InstallSkillBanner({
           <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">Instalar Skill</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">
             Copia un prompt y pégalo en tu IA. Detectará el harness que estés usando, instalará la
-            skill de openQomu y dejará el MCP configurado y verificado. Si ya tenías openQomu conectado,
+            skill de {PRODUCT_NAME} y dejará el MCP configurado y verificado. Si ya tenías {PRODUCT_NAME} conectado,
             reutiliza tu token y no cambies la URL.
           </p>
 

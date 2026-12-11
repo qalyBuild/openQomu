@@ -59,7 +59,7 @@ export class FirebaseUserRepository implements UserRepository {
       }
     }
     const existingData = existing.data()
-    // Respeta el nombre que el usuario haya elegido en openQomu.
+    // Respeta el nombre que el usuario haya elegido en la aplicación.
     const displayName =
       typeof existingData.displayName === 'string' && existingData.displayName.trim()
         ? existingData.displayName

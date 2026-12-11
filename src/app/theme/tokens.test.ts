@@ -37,7 +37,7 @@ describe('tokens de tema', () => {
       name: 'Prueba',
       scheme: 'dark',
       version: 1,
-      author: 'Qomu',
+      author: 'openQomu',
       license: 'CC0-1.0',
       tokens: { background: 'oklch(0.2 0 0)', primary: 'oklch(0.7 0.1 200)' },
     }

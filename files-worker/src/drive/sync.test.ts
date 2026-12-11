@@ -117,7 +117,7 @@ describe('candado de edición de Drive', () => {
     expect(db.updateDriveConnection).toHaveBeenCalledWith(env, workspaceId, { page_token: 'next' })
   })
 
-  it('deja intacta una restricción de Drive creada fuera de Qomu', async () => {
+  it('deja intacta una restricción de Drive creada fuera de la aplicación', async () => {
     vi.mocked(google.getFile).mockResolvedValue({
       ...driveDoc,
       contentRestrictions: [{ readOnly: true, reason: 'Cerrado por auditoría' }],
@@ -208,13 +208,13 @@ describe('candado de edición de Drive', () => {
     expect(db.putObject).not.toHaveBeenCalled()
   })
 
-  it('crea en Drive las carpetas que solo existen en Qomu', async () => {
+  it('crea en Drive las carpetas que solo existen en la aplicación', async () => {
     vi.mocked(hashBytes).mockResolvedValue('hash')
     vi.mocked(db.listFolders).mockResolvedValue([
       {
         id: 'local-folder',
         workspaceId,
-        name: 'qomu_brand',
+        name: 'marca_local',
         parentId: null,
         createdBy: 'user',
         createdAt: '',
@@ -224,14 +224,14 @@ describe('candado de edición de Drive', () => {
     ])
     vi.mocked(google.createFolder).mockResolvedValue({
       id: 'drive-folder',
-      name: 'qomu_brand',
+      name: 'marca_local',
       mimeType: 'application/vnd.google-apps.folder',
     })
 
     const summary = await syncWorkspace(env, workspaceId)
 
     expect(summary.errors).toEqual([])
-    expect(google.createFolder).toHaveBeenCalledWith('access', 'qomu_brand', 'root')
+    expect(google.createFolder).toHaveBeenCalledWith('access', 'marca_local', 'root')
     expect(db.setFolderDriveId).toHaveBeenCalledWith(
       env,
       workspaceId,
@@ -240,7 +240,7 @@ describe('candado de edición de Drive', () => {
     )
   })
 
-  it('sube a Drive los archivos Qomu que aún no tienen enlace', async () => {
+  it('sube a Drive los archivos de la aplicación que aún no tienen enlace', async () => {
     vi.mocked(hashBytes).mockResolvedValue('hash')
     vi.mocked(db.getObject).mockResolvedValue(new Uint8Array([1, 2, 3]))
     vi.mocked(db.listFiles).mockResolvedValue([
@@ -289,7 +289,7 @@ describe('candado de edición de Drive', () => {
     )
   })
 
-  it('elimina en Qomu una carpeta borrada en Drive con su contenido', async () => {
+  it('elimina en la aplicación una carpeta borrada en Drive con su contenido', async () => {
     const folderA = {
       id: 'folder-a',
       workspaceId,
@@ -407,7 +407,7 @@ describe('candado de edición de Drive', () => {
     expect(db.insertFolder).not.toHaveBeenCalled()
   })
 
-  it('renombra en Qomu una carpeta que cambia de nombre en Drive', async () => {
+  it('renombra en la aplicación una carpeta que cambia de nombre en Drive', async () => {
     const folderA = {
       id: 'folder-a',
       workspaceId,
@@ -447,7 +447,7 @@ describe('candado de edición de Drive', () => {
     )
   })
 
-  it('restaura en Qomu un archivo que sigue activo en Drive', async () => {
+  it('restaura en la aplicación un archivo que sigue activo en Drive', async () => {
     vi.mocked(db.listFiles).mockResolvedValue([
       {
         id: 'file',
@@ -503,7 +503,7 @@ describe('candado de edición de Drive', () => {
     )
   })
 
-  it('retira de Qomu un archivo enlazado que ya no está en Drive', async () => {
+  it('retira de la aplicación un archivo enlazado que ya no está en Drive', async () => {
     vi.mocked(db.listFiles).mockResolvedValue([
       {
         id: 'file',
@@ -550,7 +550,7 @@ describe('candado de edición de Drive', () => {
     expect(db.deleteDriveLink).toHaveBeenCalledWith(env, workspaceId, 'file')
   })
 
-  it('importa un archivo de Drive que falta en Qomu', async () => {
+  it('importa un archivo de Drive que falta en la aplicación', async () => {
     vi.mocked(hashBytes).mockResolvedValue('hash')
     vi.mocked(google.downloadFile).mockResolvedValue(new Uint8Array([1, 2, 3]))
     vi.mocked(google.listChildren).mockResolvedValue([
@@ -662,7 +662,7 @@ describe('candado de edición de Drive', () => {
     expect(google.exportFile).not.toHaveBeenCalled()
   })
 
-  it('elimina en Qomu una carpeta de la raíz de Mi unidad', async () => {
+  it('elimina en la aplicación una carpeta de la raíz de Mi unidad', async () => {
     const local = {
       id: 'folder-outside',
       workspaceId,

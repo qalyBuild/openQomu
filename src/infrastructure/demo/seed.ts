@@ -14,6 +14,7 @@ import type {
 } from '@/domain/entities/identity'
 import type { Board, Task, TaskComment } from '@/domain/entities/kanban'
 import type { Page } from '@/domain/entities/pages'
+import { PRODUCT_NAME } from '@/config/product'
 import { EMPTY_PAGE_CONTENT } from '@/domain/entities/pages'
 import { DEFAULT_BOARD_COLUMNS } from '@/domain/entities/kanban'
 
@@ -129,7 +130,7 @@ const workspace: Workspace = {
   id: DEMO_WORKSPACE_ID,
   name: 'Espacio demo',
   icon: '🪐',
-  description: 'El equipo que construye openQomu. Conversaciones, tareas y conocimiento en un solo lugar.',
+  description: `El equipo que construye ${PRODUCT_NAME}. Conversaciones, tareas y conocimiento en un solo lugar.`,
   ownerId: DEMO_USER_ID,
   createdAt: daysAgo(180),
   memberIds: ['u-alex', 'u-ana', 'u-bruno', 'u-carla', 'u-diego'],
@@ -430,7 +431,7 @@ const messages: Message[] = [
     authorId: 'u-carla',
     authorName: 'Carla Méndez',
     authorPhotoURL: null,
-    body: 'Sistema de marca actualizado: violeta openQomu, neutros cálidos y tipografía Geist. Todo en la página de Diseño.',
+    body: `Sistema de marca actualizado: violeta ${PRODUCT_NAME}, neutros cálidos y tipografía Geist. Todo en la página de Diseño.`,
     createdAt: minutesAgo(300),
     editedAt: null,
     deletedAt: null,
@@ -573,7 +574,7 @@ const productTasks: Task[] = [
     createdBy: 'u-ana',
     createdAt: daysAgo(6),
   }),
-  task('t-7', 'Landing pública de openQomu', 'done', 0, {
+  task('t-7', `Landing pública de ${PRODUCT_NAME}`, 'done', 0, {
     description: 'Hero, propuesta de valor y CTA de Google. Optimizada para móvil.',
     assigneeIds: ['u-carla'],
     priority: 'high',
@@ -682,7 +683,7 @@ const boards: Board[] = [
     id: 'b-producto',
     workspaceId: DEMO_WORKSPACE_ID,
     name: 'Producto Q4',
-    description: 'El camino a la beta pública de openQomu.',
+    description: `El camino a la beta pública de ${PRODUCT_NAME}.`,
     columns: DEFAULT_BOARD_COLUMNS,
     createdAt: daysAgo(30),
     createdBy: 'u-ana',
@@ -691,7 +692,7 @@ const boards: Board[] = [
     id: 'b-lanzamiento',
     workspaceId: DEMO_WORKSPACE_ID,
     name: 'Lanzamiento web',
-    description: 'Todo lo necesario para abrir openQomu al mundo.',
+    description: `Todo lo necesario para abrir ${PRODUCT_NAME} al mundo.`,
     columns: DEFAULT_BOARD_COLUMNS,
     createdAt: daysAgo(15),
     createdBy: 'u-alex',
@@ -702,13 +703,13 @@ const pages: Page[] = [
   {
     id: 'p-bienvenida',
     workspaceId: DEMO_WORKSPACE_ID,
-    title: 'Bienvenido a openQomu 👋',
+    title: `Bienvenido a ${PRODUCT_NAME} 👋`,
     icon: '👋',
     content: pageContent([
       { type: 'heading', text: 'Un espacio, todo el contexto' },
       {
         type: 'text',
-        text: 'openQomu reúne conversaciones, tareas y documentación para que el equipo no pierda el hilo. Esta página es tu punto de partida.',
+        text: `${PRODUCT_NAME} reúne conversaciones, tareas y documentación para que el equipo no pierda el hilo. Esta página es tu punto de partida.`,
       },
       { type: 'heading', text: 'Tres formas de trabajar' },
       {
@@ -764,7 +765,7 @@ const pages: Page[] = [
       { type: 'heading', text: 'Principios' },
       { type: 'text', text: 'Calma visual, jerarquía clara y un acento violeta que guía la acción. Menos bordes, más espacio y transiciones suaves.' },
       { type: 'heading', text: 'Tokens' },
-      { type: 'text', text: 'Violeta openQomu, neutros cálidos, radios de 10 px y sombras difusas. Tipografía Geist en UI y Geist Mono para código.' },
+      { type: 'text', text: `Violeta ${PRODUCT_NAME}, neutros cálidos, radios de 10 px y sombras difusas. Tipografía Geist en UI y Geist Mono para código.` },
       { type: 'heading', text: 'Componentes' },
       { type: 'text', text: 'shadcn/ui como base. Iconos Lucide. Charts EvilCharts con gradientes y animaciones de entrada.' },
     ]),

@@ -13,6 +13,7 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react'
+import { PRODUCT_NAME } from '@/config/product'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -563,7 +564,7 @@ export function DashboardPage() {
 
         <div data-glass-surface="panel" className="flex flex-col items-center justify-between gap-3 rounded-2xl border bg-gradient-to-r from-primary/10 via-card to-fuchsia-500/10 p-4 sm:flex-row">
           <div className="flex items-center gap-3">
-            <UserAvatar name={profile?.displayName ?? 'openQomu'} photoURL={profile?.photoURL} size="lg" />
+            <UserAvatar name={profile?.displayName ?? PRODUCT_NAME} photoURL={profile?.photoURL} size="lg" />
             <div>
               <p className="text-sm font-medium">Tu equipo está en sintonía</p>
               <p className="text-xs text-muted-foreground">

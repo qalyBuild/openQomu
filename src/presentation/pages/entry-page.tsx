@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { isInviteOnly } from '@/config/access'
 import { LoadingScreen } from '@/presentation/components/common/loading-screen'
 import { AccessPage } from '@/presentation/pages/access-page'
+import { PRODUCT_NAME } from '@/config/product'
 import { publicAppUrl, publicLandingUrl } from '@/lib/app-url'
 
 /**
@@ -119,7 +120,7 @@ function PublicEntryPage() {
     return (
       <div className="grid min-h-svh place-items-center bg-background p-6 text-center">
         <div className="max-w-md">
-          <h1 className="text-lg font-semibold tracking-tight">Entrar en openQomu</h1>
+          <h1 className="text-lg font-semibold tracking-tight">Entrar en {PRODUCT_NAME}</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             Completa el acceso con la cuenta de Google de esta instancia.
           </p>

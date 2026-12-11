@@ -217,7 +217,7 @@ export class FirebaseMessageRepository implements MessageRepository {
         callback(typeof value === 'string' ? value : null)
       },
       (error) => {
-        console.error('[qomu] read snapshot', error)
+        console.error('[openqomu] read snapshot', error)
         callback(null)
       },
     )

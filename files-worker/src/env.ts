@@ -25,6 +25,13 @@ export interface Env {
   DRIVE_TOKEN_KEY?: string
   /** Origen al que se vuelve tras autorizar Drive. */
   DRIVE_APP_URL?: string
+  /** Nombre visible de esta instancia. Vacío significa openQomu. */
+  PRODUCT_NAME?: string
+}
+
+export function productName(env: { PRODUCT_NAME?: string }): string {
+  const name = env.PRODUCT_NAME?.trim()
+  return name || 'openQomu'
 }
 
 /** ¿Está configurado el acceso a Google Drive? */

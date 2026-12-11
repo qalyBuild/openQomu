@@ -52,7 +52,7 @@ export type DriveKind = 'doc' | 'docx' | 'sheet' | 'slides' | 'folder' | 'binary
 
 const GOOGLE_APPS = 'application/vnd.google-apps.'
 
-/** Traduce el MIME de Drive a lo que Qomu sabe hacer con él. */
+/** Traduce el MIME de Drive a lo que la aplicación sabe hacer con él. */
 export function driveKindOf(mimeType: string): DriveKind {
   if (mimeType === `${GOOGLE_APPS}folder`) return 'folder'
   if (mimeType === `${GOOGLE_APPS}document`) return 'doc'
@@ -64,15 +64,15 @@ export function driveKindOf(mimeType: string): DriveKind {
   return 'binary'
 }
 
-/** Solo Docs, docx y texto plano se editan desde Qomu. */
+/** Solo Docs, docx y texto plano se editan desde la aplicación. */
 export function isEditable(kind: DriveKind, contentType: string): boolean {
   if (kind === 'sheet' || kind === 'slides' || kind === 'folder') return false
   if (kind === 'doc' || kind === 'docx') return true
   return contentType.startsWith('text/')
 }
 
-/** Nombre con el que se guarda en Qomu el contenido editable de cada tipo. */
-export function qomuName(name: string, kind: DriveKind): string {
+/** Nombre con el que se guarda en la aplicación el contenido editable de cada tipo. */
+export function localFileName(name: string, kind: DriveKind): string {
   if (kind === 'doc' && !name.toLowerCase().endsWith('.md')) return `${name}.md`
   if (kind === 'sheet' && !name.toLowerCase().endsWith('.csv')) return `${name}.csv`
   if (kind === 'slides' && !name.toLowerCase().endsWith('.pdf')) return `${name}.pdf`
@@ -86,7 +86,7 @@ export function exportMimeFor(kind: DriveKind): string | null {
   return null
 }
 
-/** Estado de papelera que debe reflejar Qomu cuando llega un cambio de Drive. */
+/** Estado de papelera que debe reflejar la aplicación cuando llega un cambio de Drive. */
 export function trashMirror(
   remoteTrashed: boolean,
   localTrashed: boolean,

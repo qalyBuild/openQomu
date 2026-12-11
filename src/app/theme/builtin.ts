@@ -3,43 +3,30 @@ import darkWallpaper from '@/assets/glass-wallpaper.webp'
 import { PRODUCT_NAME } from '@/config/product'
 import { resolveTheme, type Theme, type ThemeInput } from './tokens'
 
-export const DEFAULT_THEME_ID = 'qomu-dark'
+export const DEFAULT_THEME_ID = 'openqomu-dark'
 
-/**
- * Los temas incluidos se resuelven sobre los tokens base de su esquema. El
- * nombre del producto se aplica al vuelo para que una instancia rebautizada
- * mantenga su identidad.
- */
-function brand(input: ThemeInput): ThemeInput {
-  return {
-    ...input,
-    name: input.name.replace('Qomu', PRODUCT_NAME),
-    ...(input.description ? { description: input.description.replace('Qomu', PRODUCT_NAME) } : {}),
-  }
-}
-
-const QOMU_LIGHT: ThemeInput = {
-  id: 'qomu-light',
-  name: 'Qomu Claro',
+const OPENQOMU_LIGHT: ThemeInput = {
+  id: 'openqomu-light',
+  name: `${PRODUCT_NAME} Claro`,
   scheme: 'light',
   version: 1,
-  author: 'Qomu',
+  author: PRODUCT_NAME,
   license: 'AGPL-3.0',
-  description: 'El estilo claro original de Qomu.',
+  description: 'El estilo claro original.',
   tokens: {
     background: 'oklch(0.988 0.003 286)',
     foreground: 'oklch(0.19 0.02 286)',
   },
 }
 
-const QOMU_DARK: ThemeInput = {
-  id: 'qomu-dark',
-  name: 'Qomu Oscuro',
+const OPENQOMU_DARK: ThemeInput = {
+  id: 'openqomu-dark',
+  name: `${PRODUCT_NAME} Oscuro`,
   scheme: 'dark',
   version: 1,
-  author: 'Qomu',
+  author: PRODUCT_NAME,
   license: 'AGPL-3.0',
-  description: 'El estilo oscuro original de Qomu.',
+  description: 'El estilo oscuro original.',
   tokens: {
     background: 'oklch(0.135 0.012 288)',
     foreground: 'oklch(0.965 0.006 290)',
@@ -51,7 +38,7 @@ const LIQUID_GLASS_LIGHT: ThemeInput = {
   name: 'Liquid Glass Claro',
   scheme: 'light',
   version: 1,
-  author: 'Qomu',
+  author: PRODUCT_NAME,
   license: 'AGPL-3.0',
   description: 'Vidrio claro con refracción del contenido en movimiento.',
   tokens: {
@@ -111,7 +98,7 @@ const LIQUID_GLASS_DARK: ThemeInput = {
   name: 'Liquid Glass Oscuro',
   scheme: 'dark',
   version: 1,
-  author: 'Qomu',
+  author: PRODUCT_NAME,
   license: 'AGPL-3.0',
   description: 'Vidrio oscuro con refracción del contenido en movimiento.',
   tokens: {
@@ -166,8 +153,8 @@ const LIQUID_GLASS_DARK: ThemeInput = {
 }
 
 export const BUILTIN_THEMES: Theme[] = [
-  resolveTheme(brand(QOMU_LIGHT)),
-  resolveTheme(brand(QOMU_DARK)),
+  resolveTheme(OPENQOMU_LIGHT),
+  resolveTheme(OPENQOMU_DARK),
   resolveTheme(LIQUID_GLASS_LIGHT, lightWallpaper),
   resolveTheme(LIQUID_GLASS_DARK, darkWallpaper),
 ]

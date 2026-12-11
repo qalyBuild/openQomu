@@ -167,7 +167,7 @@ export const BASE_TOKENS: Record<ThemeScheme, ThemeTokens> = {
   },
 }
 
-export const DEFAULT_THEME_ID = 'qomu-dark'
+export const DEFAULT_THEME_ID = 'openqomu-dark'
 
 export function resolveTheme(input: ThemeInput, wallpaper?: Blob | string): Theme {
   const effects = input.options?.effects ?? []

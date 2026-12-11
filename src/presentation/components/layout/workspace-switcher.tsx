@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
+import { PRODUCT_NAME } from '@/config/product'
 import type { Workspace } from '@/domain/entities/identity'
 import { useWorkspaces } from '@/app/workspaces-provider'
 import { WorkspaceIcon } from '@/presentation/components/common/workspace-icon'
@@ -64,7 +65,7 @@ export function WorkspaceSwitcher({ workspace }: { workspace: Workspace }) {
         <DropdownMenuSeparator />
         <div className="flex items-center gap-2 px-2 py-1.5 text-[0.7rem] text-muted-foreground">
           <Sparkles className="size-3.5 text-primary" />
-          Qomu · conversaciones, tareas y notas
+          {PRODUCT_NAME} · conversaciones, tareas y notas
         </div>
       </DropdownMenuContent>
     </DropdownMenu>

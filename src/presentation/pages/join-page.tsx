@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowRight, CalendarClock, Loader2, LogIn, ShieldCheck, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { PRODUCT_NAME } from '@/config/product'
 import { Logo, BrandMark } from '@/presentation/components/brand/logo'
 import { useAuth, useContainer } from '@/app/auth-provider'
 import { useWorkspaces } from '@/app/workspaces-provider'
@@ -85,7 +86,7 @@ export function JoinPage() {
                 Pide a un administrador del espacio que genere un enlace nuevo.
               </p>
               <Button className="mt-5 w-full" onClick={() => navigate('/app', { replace: true })}>
-                Ir a openQomu
+                Ir a {PRODUCT_NAME}
               </Button>
             </div>
           ) : (
@@ -93,7 +94,7 @@ export function JoinPage() {
               <div className="text-center">
                 <BrandMark className="mx-auto size-12" />
                 <p className="mt-4 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-                  Invitación a openQomu
+                  Invitación a {PRODUCT_NAME}
                 </p>
                 <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">
                   Te han invitado a un espacio

@@ -771,7 +771,7 @@ export async function findUnlinkedFolder(
   const parent = parentId
     ? `parent_id=eq.${encodeURIComponent(parentId)}`
     : 'parent_id=is.null'
-  // Sin distinguir mayúsculas, como la unicidad de nombres en Qomu.
+  // Sin distinguir mayúsculas, como la unicidad de nombres en la aplicación.
   const pattern = name.replace(/\\/g, '\\\\').replace(/\*/g, '\\*')
   const response = await rest(
     env,

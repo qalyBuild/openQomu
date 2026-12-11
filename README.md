@@ -10,7 +10,7 @@ openQomu is a self-hostable collaboration workspace: real-time chat, Kanban boar
 - **Optional services:** file Worker over any S3-compatible storage, push Worker for FCM, remote MCP server for AI agents.
 - **License:** AGPL-3.0-only. See [docs/licensing.md](docs/licensing.md).
 
-openQomu is an independent open source project. It is not affiliated with, endorsed by, or supported by any commercial product with a similar name. See [TRADEMARKS.md](TRADEMARKS.md).
+The name and logo are covered by [TRADEMARKS.md](TRADEMARKS.md).
 
 The public website is maintained in [openQomu-web](https://github.com/qalyBuild/openQomu-web).
 

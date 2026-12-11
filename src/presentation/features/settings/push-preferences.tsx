@@ -3,6 +3,7 @@ import { BellRing, Loader2, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useAuth, useContainer } from '@/app/auth-provider'
+import { PRODUCT_NAME } from '@/config/product'
 import type { PushDevice } from '@/domain/entities/push'
 
 /** Ajustes de push nativo; solo se muestra en la app Android. */
@@ -90,7 +91,7 @@ export function PushPreferences() {
         </Button>
         <span className="text-[0.68rem] text-muted-foreground">
           {permission === 'denied'
-            ? 'Permiso bloqueado en Android: actívalo en Ajustes → Apps → openQomu → Notificaciones.'
+            ? `Permiso bloqueado en Android: actívalo en Ajustes → Apps → ${PRODUCT_NAME} → Notificaciones.`
             : permission === 'granted'
               ? 'Permiso concedido en Android.'
               : 'Android pedirá permiso la primera vez.'}

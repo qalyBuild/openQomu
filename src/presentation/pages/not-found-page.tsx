@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Compass } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { PRODUCT_NAME } from '@/config/product'
 import { Logo } from '@/presentation/components/brand/logo'
 
 export function NotFoundPage() {
@@ -18,7 +19,7 @@ export function NotFoundPage() {
         <div className="mt-6 flex justify-center gap-2">
           <Button asChild>
             <Link to="/app">
-              <Compass className="size-4" /> Ir a openQomu
+              <Compass className="size-4" /> Ir a {PRODUCT_NAME}
             </Link>
           </Button>
           <Button variant="outline" asChild>

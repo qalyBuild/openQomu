@@ -12,11 +12,23 @@ const forbidden = [
   { pattern: /carlos09102007\.workers\.dev/g, label: 'Worker del despliegue privado' },
   { pattern: /qomu-app\.(web\.app|firebaseapp\.com)/g, label: 'dominio del despliegue privado' },
   { pattern: /qomu-files-[0-9a-f]{12}/g, label: 'bucket privado' },
+  { pattern: /(?<![Oo]pen)Qomu/g, label: 'marca Qomu' },
+  { pattern: /(?<!OPEN)QOMU/g, label: 'marca QOMU' },
+  { pattern: /open-qomu/g, label: 'nombre de paquete antiguo' },
+  { pattern: /qalyBuild\/Qomu/g, label: 'repositorio privado' },
   { pattern: /Yjl5JsJdKxSJau[a-z0-9]+/gi, label: 'uid de usuario real' },
   { pattern: /service_account["']?\s*:\s*["']?-----BEGIN/g, label: 'clave de service account' },
   { pattern: /AKIA[0-9A-Z]{16}/g, label: 'clave de acceso AWS' },
   { pattern: /(?:[0-9A-F]{2}:){31}[0-9A-F]{2}/g, label: 'huella de certificado de firma' },
 ]
+
+// Claves ya guardadas. Se leen para migrarlas y no pueden aparecer en ningún otro archivo.
+const legacyMentions = new Map([
+  ['src/app/theme-provider.tsx', ['qomu-light', 'qomu-dark']],
+  ['src/app/theme/theme-provider.test.tsx', ['qomu-light', 'qomu-dark']],
+  ['files-worker/src/drive/properties.ts', ['qomuFileId', 'qomuDeleted']],
+  ['files-worker/src/drive/properties.test.ts', ['qomuFileId', 'qomuDeleted']],
+])
 
 const skip = new Set([
   '.git',
@@ -54,9 +66,15 @@ function walk(path) {
   } catch {
     return
   }
+  const allowed = legacyMentions.get(rel) ?? []
+  const visible = allowed.reduce((current, token) => current.replaceAll(token, ''), text)
+  if (/(?<!open)qomu/i.test(visible)) {
+    hits.push(`${rel}: identificador qomu`)
+  }
   for (const { pattern, label } of forbidden) {
+    pattern.lastIndex = 0
     if (pattern.test(text)) {
-      hits.push(`${relative(root, path)}: ${label}`)
+      hits.push(`${rel}: ${label}`)
       break
     }
   }

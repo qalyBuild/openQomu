@@ -1,4 +1,5 @@
 import skillMarkdown from '../../skills/openqomu/SKILL.md?raw'
+import { PRODUCT_NAME } from '@/config/product'
 import { publicAppOrigin } from '@/lib/app-url'
 
 export const PRODUCT_APP_URL = publicAppOrigin()
@@ -19,9 +20,9 @@ export function buildInstallSkillPrompt({
     ? `${appUrl}/w/${workspaceId}/settings?tab=ai`
     : `${appUrl} → Ajustes → IA`
 
-  return `# Instala la skill de openQomu y conecta su MCP
+  return `# Instala la skill de ${PRODUCT_NAME} y conecta su MCP
 
-Eres un agente de código. Tu tarea es instalar la skill de openQomu en este harness, configurar su servidor MCP y verificar que funciona. No hagas preguntas que puedas responder inspeccionando el entorno.
+Eres un agente de código. Tu tarea es instalar la skill de ${PRODUCT_NAME} en este harness, configurar su servidor MCP y verificar que funciona. No hagas preguntas que puedas responder inspeccionando el entorno.
 
 ## Contexto
 
@@ -33,7 +34,7 @@ Eres un agente de código. Tu tarea es instalar la skill de openQomu en este har
 
 ## 0. Compatibilidad
 
-- Si ya tienes openQomu MCP funcionando, **no cambies la URL ni el token**. Reutiliza \`${MCP_TOKEN_ENV}\` y actualiza solo la skill.
+- Si ya tienes ${PRODUCT_NAME} MCP funcionando, **no cambies la URL ni el token**. Reutiliza \`${MCP_TOKEN_ENV}\` y actualiza solo la skill.
 - No revoques tokens existentes ni crees uno nuevo sin necesidad.
 - Los nombres de las tools y el endpoint no cambian.
 
@@ -58,7 +59,7 @@ Crea el archivo en la ruta que corresponda al harness. No sobrescribas skills aj
 | Claude Code | \`.claude/skills/openqomu/SKILL.md\` (proyecto) o \`~/.claude/skills/openqomu/SKILL.md\` (global) |
 | OpenCode | \`.opencode/skills/openqomu/SKILL.md\` |
 | Cursor | \`.cursor/rules/openqomu.mdc\` o \`~/.cursor/rules/openqomu.mdc\` |
-| Codex | \`~/.agents/skills/openqomu/SKILL.md\` y, si el harness lo soporta, una sección \`## openQomu\` en \`AGENTS.md\` |
+| Codex | \`~/.agents/skills/openqomu/SKILL.md\` y, si el harness lo soporta, una sección \`## ${PRODUCT_NAME}\` en \`AGENTS.md\` |
 | Gemini CLI | \`.gemini/skills/openqomu/SKILL.md\` o una sección en \`GEMINI.md\` |
 | Windsurf | \`.windsurf/rules/openqomu.md\` o \`~/.codeium/windsurf/memories/global_rules.md\` |
 | Cline | \`.clinerules/openqomu.md\` |
@@ -112,7 +113,7 @@ En \`opencode.json\`:
 }
 \`\`\`
 
-\`oauth: false\` es obligatorio: openQomu usa tokens Bearer, no OAuth.
+\`oauth: false\` es obligatorio: ${PRODUCT_NAME} usa tokens Bearer, no OAuth.
 
 OpenCode sustituye \`{env:...}\` al cargar la configuración. Si el servicio se inició sin la variable, la sustituye por vacío y el Worker responde \`401\` ("Falta el token Bearer"). Por eso se recomienda \`{file:~/.config/openqomu/token}\`: se lee de disco en cada carga.
 

@@ -2,6 +2,7 @@ import { groupBoardChoices, MUTED_BOARDS_LABEL } from '@/presentation/features/k
 import { defaultFilter } from 'cmdk'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { PRODUCT_NAME } from '@/config/product'
 import {
   FileText,
   FolderOpen,
@@ -93,7 +94,7 @@ export function CommandPalette({
       open={open}
       onOpenChange={onOpenChange}
       filter={filterCommands}
-      title="Buscar en openQomu"
+      title={`Buscar en ${PRODUCT_NAME}`}
       description="Busca canales, tableros, páginas, tareas y personas"
       className="sm:max-w-xl"
     >

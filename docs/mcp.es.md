@@ -2,7 +2,7 @@
 
 Español · [English](mcp.md)
 
-openQomu no aloja un servidor MCP público. Cada instancia despliega el suyo en Cloudflare Workers. El MCP alojado de Qomu pertenece a Qomu y no sirve para otras instalaciones.
+openQomu no aloja un servidor MCP público. Cada instancia despliega el suyo en Cloudflare Workers. El token de una instancia no sirve en otra.
 
 Esta guía cubre el despliegue completo: cuenta de servicio, Worker, conexión de la app, tokens, instalación de la skill y verificación. El Worker es opcional: sin él la app funciona, pero la sección **Ajustes → IA** queda oculta.
 
@@ -95,7 +95,7 @@ chmod 600 ~/.config/openqomu/token
 
 El Worker localiza el token por su hash SHA-256 en `mcpTokens/{hash}`. El documento solo lo puede leer su dueño. Al eliminar el token desde la app, deja de funcionar.
 
-No reutilices el token del MCP de Qomu: cada despliegue tiene su propio proyecto y sus propios tokens.
+No reutilices el token de otro despliegue: cada uno tiene su propio proyecto y sus propios tokens.
 
 ## 6. Instalar la skill
 

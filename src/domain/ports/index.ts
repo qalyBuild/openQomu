@@ -365,7 +365,7 @@ export interface DriveRepository {
   setRoot(workspaceId: string, folder: string): Promise<void>
   sync(workspaceId: string): Promise<DriveSyncResult>
   disconnect(workspaceId: string): Promise<void>
-  /** Candado visible en Drive mientras se edita en openQomu. */
+  /** Candado visible en Drive mientras se edita en la aplicación. */
   lock(workspaceId: string, fileId: string, locked: boolean, editorId: string): Promise<void>
 }
 

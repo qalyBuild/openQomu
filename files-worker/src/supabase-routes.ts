@@ -1,7 +1,7 @@
 // Rutas del backend Supabase del Worker de archivos: metadatos en tablas,
 // binarios en Supabase Storage y URLs firmadas. Incluye la integración
 // opcional con Google Drive (espejo, bloqueo de edición y docx).
-import { MAX_UPLOAD_BYTES, driveConfigured, type Env } from './env'
+import { MAX_UPLOAD_BYTES, driveConfigured, productName, type Env } from './env'
 import { verifyIdToken } from './firebase'
 import { cors, describeError, json, text } from './http'
 import {
@@ -268,7 +268,7 @@ async function handleUpdateFile(
         typeof body.folderId === 'string' && ID.test(body.folderId) ? body.folderId : null
       next.folderId = patch.folder_id as string | null
     }
-    // Primero Drive: si falla, Qomu no se queda desincronizado.
+    // Primero Drive: si falla, la aplicación no se queda desincronizada.
     await updateFileInDrive(
       env,
       workspaceId,
@@ -437,7 +437,7 @@ async function handleCreateFolder(
     try {
       await createFolderInDrive(env, workspaceId, folder.id)
     } catch (error) {
-      // La carpeta ya existe en Qomu; el sync la creará en Drive en otro ciclo.
+      // La carpeta ya existe en la aplicación; el sync la creará en Drive en otro ciclo.
       console.error('[openqomu-drive] folder create', describeError(error))
     }
     return json(env, request, { folder }, 201)
@@ -474,7 +474,7 @@ async function handleUpdateFolder(
         typeof body.parentId === 'string' && ID.test(body.parentId) ? body.parentId : null
       next.parentId = patch.parent_id as string | null
     }
-    // Primero Drive: si falla, Qomu no se queda desincronizado.
+    // Primero Drive: si falla, la aplicación no se queda desincronizada.
     await updateFolderInDrive(
       env,
       workspaceId,
@@ -617,7 +617,7 @@ async function handleDriveCallback(env: Env, request: Request): Promise<Response
       return text(
         env,
         request,
-        'Google no devolvió refresh token. Revoca el acceso de openQomu y vuelve a conectar.',
+        `Google no devolvió refresh token. Revoca el acceso de ${productName(env)} y vuelve a conectar.`,
         400,
       )
     }

@@ -52,7 +52,7 @@ import {
   type Task,
   type TaskComment,
 } from './domain'
-import type { Env } from './env'
+import { productName, type Env } from './env'
 import {
   commitWrites,
   createDocument,
@@ -63,7 +63,8 @@ import {
 
 const env = workerEnv as unknown as Env
 
-const INSTRUCTIONS = `openQomu es un espacio de trabajo con espacios, tableros, tareas, comentarios y miembros.
+function instructions(product: string): string {
+  return `${product} es un espacio de trabajo con espacios, tableros, tareas, comentarios y miembros.
 - Un espacio (workspace) contiene tableros (boards).
 - Cada tablero tiene columnas; la columna con isDone=true representa "hecho".
 - Las tareas tienen assigneeIds (responsables) y reviewerId (responsable de revisión).
@@ -72,6 +73,7 @@ const INSTRUCTIONS = `openQomu es un espacio de trabajo con espacios, tableros, 
 - Si el token pertenece a un solo espacio puedes omitir workspaceId.
 - No borres ni transfieras datos sin confirmación explícita del usuario.
 - Si una herramienta devuelve un error de permisos, explícalo y no intentes saltarlo.`
+}
 
 const TASK_LIST_FIELDS = [
   'title',
@@ -257,7 +259,7 @@ async function requireComment(
 export function createServer(): McpServer {
   const server = new McpServer(
     { name: 'openqomu', version: '1.2.0' },
-    { instructions: INSTRUCTIONS },
+    { instructions: instructions(productName(env)) },
   )
 
   async function audit(current: AuthProps, tool: string, workspaceId: string | null, detail: Record<string, unknown>) {
@@ -272,7 +274,7 @@ export function createServer(): McpServer {
     'list_workspaces',
     {
       title: 'Listar espacios',
-      description: 'Devuelve los espacios de openQomu a los que pertenece el usuario del token.',
+      description: `Devuelve los espacios de ${productName(env)} a los que pertenece el usuario del token.`,
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },

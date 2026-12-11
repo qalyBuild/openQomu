@@ -8,7 +8,7 @@ import {
   type TaskPurgeDeps,
 } from './task-purge'
 
-const env = { FIREBASE_PROJECT_ID: 'qomu-app', FIREBASE_SERVICE_ACCOUNT: '{}' } satisfies Env
+const env = { FIREBASE_PROJECT_ID: 'openqomu-app', FIREBASE_SERVICE_ACCOUNT: '{}' } satisfies Env
 const NOW = Date.parse('2026-11-20T12:00:00.000Z')
 const TASK_PATH = 'workspaces/w1/boards/b1/tasks/t1'
 

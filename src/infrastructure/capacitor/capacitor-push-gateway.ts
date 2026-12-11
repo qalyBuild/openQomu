@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { PushNotifications } from '@capacitor/push-notifications'
+import { PRODUCT_NAME } from '@/config/product'
 import type {
   PushGateway,
   PushPermissionState,
@@ -57,7 +58,7 @@ export class CapacitorPushGateway implements PushGateway {
     this.initialized = true
     await PushNotifications.createChannel({
       id: CHANNEL_ID,
-      name: 'openQomu',
+      name: PRODUCT_NAME,
       description: 'Mensajes, tareas y menciones',
       importance: 5,
       visibility: 1,

@@ -8,7 +8,7 @@ description: Opera espacios, tableros, tareas, responsables, revisiones y coment
 ## Conexión
 
 - Servidor MCP: la URL del despliegue del usuario (por ejemplo `https://mcp.mi-dominio.com/mcp`).
-- No hay un MCP público de openQomu: cada instancia autoalojada usa su propia URL. El MCP alojado de Qomu es de Qomu y no sirve para openQomu.
+- No hay un MCP público de openQomu: cada instancia autoalojada usa su propia URL. El token de una instancia no sirve en otra.
 - Autenticación: token Bearer de openQomu.
 - El token se crea en **openQomu → Ajustes → IA**. Cópialo desde ahí.
 - Guárdalo en `OPENQOMU_MCP_TOKEN`; nunca lo escribas en el chat, en un archivo versionado ni en un commit.

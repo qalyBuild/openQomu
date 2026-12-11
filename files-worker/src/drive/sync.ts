@@ -1,4 +1,4 @@
-import { type Env } from '../env'
+import { productName, type Env } from '../env'
 import * as db from '../supabase'
 import { openToken, hashBytes } from './crypto'
 import {
@@ -24,11 +24,16 @@ import {
   decideSync,
   driveKindOf,
   isEditable,
-  qomuName,
+  localFileName,
   trashMirror,
   type DriveKind,
 } from './state'
 import { applyDocxText, extractDocxText } from './docx'
+import {
+  FILE_ID_PROPERTY,
+  isDriveDeleted,
+  legacyDrivePropertyPatch,
+} from './properties'
 
 export interface SyncSummary {
   pulled: number
@@ -47,7 +52,7 @@ const MAX_FOLDER_DEPTH = 20
  */
 const PULL_LIMIT = 1
 const PUSH_LIMIT = 1
-/** Límites del espejo de elementos que solo existen en Qomu (por ciclo). */
+/** Límites del espejo de elementos que solo existen en la aplicación (por ciclo). */
 const MIRROR_FOLDER_LIMIT = 4
 const MIRROR_FILE_LIMIT = 3
 /** Límites de la reconciliación completa del árbol (por ciclo). */
@@ -58,7 +63,26 @@ const RECONCILE_PULL_LIMIT = 1
 const SWEEP_GRACE_MS = 10 * 60_000
 const EDIT_LEASE_MS = 15 * 60_000
 const RELEASE_LEASE_MS = 60_000
-const LOCK_REASON = 'En edición desde Qomu'
+const LOCK_REASON_PREFIX = 'En edición desde '
+
+function lockReason(env: Env): string {
+  return `${LOCK_REASON_PREFIX}${productName(env)}`
+}
+
+function isOurLock(reason: string | undefined): boolean {
+  return Boolean(reason?.startsWith(LOCK_REASON_PREFIX))
+}
+
+/** Reescribe en Drive las propiedades del nombre anterior. Un fallo se reintenta en el siguiente ciclo. */
+async function adoptDriveProperties(token: string, file: DriveFile): Promise<void> {
+  const patch = legacyDrivePropertyPatch(file.appProperties)
+  if (!patch) return
+  try {
+    await updateMetadata(token, file.id, { appProperties: patch })
+  } catch {
+    // La lectura sigue aceptando el nombre anterior.
+  }
+}
 const EMPTY_EDIT_LEASE: db.DriveEditLease = {
   edit_lease_id: null,
   edit_lease_expires_at: null,
@@ -97,7 +121,7 @@ async function accessToken(env: Env, connection: db.DriveConnection): Promise<st
 /**
  * Copia espejo de un archivo que deja de pertenecer al árbol sincronizado
  * (movido fuera de la carpeta o eliminado de forma permanente en Drive).
- * Se mueve a la papelera de Qomu y pierde el enlace para que pueda
+ * Se mueve a la papelera de la aplicación y pierde el enlace para que pueda
  * recuperarse como archivo local sin volver a sincronizarse.
  */
 async function mirrorRemoval(env: Env, workspaceId: string, fileId: string): Promise<void> {
@@ -127,7 +151,7 @@ async function remoteContent(
   return downloadFile(token, file.id)
 }
 
-/** Carpeta de Qomu equivalente a una carpeta de Drive; `undefined` si cuelga fuera. */
+/** Carpeta de la aplicación equivalente a una carpeta de Drive; `undefined` si cuelga fuera. */
 async function folderFor(
   env: Env,
   connection: db.DriveConnection,
@@ -157,7 +181,7 @@ async function folderFor(
     cache.set(driveFolderId, undefined)
     return undefined
   }
-  // Si la carpeta ya existía en Qomu sin enlace (creada antes de conectar
+  // Si la carpeta ya existía en la aplicación sin enlace (creada antes de conectar
   // Drive), se adopta en lugar de duplicarla.
   const matched = await db.findUnlinkedFolder(
     env,
@@ -192,9 +216,9 @@ interface PullOptions {
 }
 
 /**
- * Carpeta de Qomu para los padres de un elemento de Drive.
+ * Carpeta de la aplicación para los padres de un elemento de Drive.
  * Devuelve `undefined` si está fuera del árbol: la raíz de «Mi unidad» llega
- * sin `parents`, así que no debe confundirse con la raíz de Qomu.
+ * sin `parents`, así que no debe confundirse con la raíz de la aplicación.
  */
 async function folderForParents(
   env: Env,
@@ -211,8 +235,8 @@ async function folderForParents(
   return undefined
 }
 
-/** Guarda el contenido remoto en Qomu y refresca el enlace. */
-async function pullIntoQomu(
+/** Guarda el contenido remoto en la aplicación y refresca el enlace. */
+async function pullLocal(
   env: Env,
   file: DriveFile,
   kind: DriveKind,
@@ -224,7 +248,7 @@ async function pullIntoQomu(
   const folderId = await folderForParents(env, connection, token, file.parents, folders)
   if (folderId === undefined) throw new Error('El archivo cuelga de una carpeta ajena a la raíz.')
 
-  const name = qomuName(file.name, kind)
+  const name = localFileName(file.name, kind)
   const contentType = contentTypeFor(kind, file.mimeType)
   const link = await db.getDriveLinkByDriveId(env, workspaceId, file.id)
   const fileId = link?.fileId ?? crypto.randomUUID().replace(/-/g, '')
@@ -274,7 +298,7 @@ async function pullIntoQomu(
 }
 
 /**
- * Espeja en Qomu la desaparición de una carpeta de Drive (borrada o movida
+ * Espeja en la aplicación la desaparición de una carpeta de Drive (borrada o movida
  * fuera del árbol): los archivos pasan a la papelera —recuperables— y se
  * eliminan las filas de la carpeta y sus subcarpetas.
  */
@@ -317,7 +341,7 @@ async function removeLocalFolder(
   for (const id of ordered) await db.deleteFolderRow(env, workspaceId, id)
 }
 
-/** Sincroniza una carpeta de Drive con su equivalente en Qomu. */
+/** Sincroniza una carpeta de Drive con su equivalente en la aplicación. */
 async function pullFolder(
   env: Env,
   file: DriveFile,
@@ -380,8 +404,9 @@ async function pullOne(
   file: DriveFile,
   options: PullOptions,
 ): Promise<void> {
+  await adoptDriveProperties(options.token, file)
   const kind = driveKindOf(file.mimeType)
-  if (file.appProperties?.qomuDeleted === '1') return
+  if (isDriveDeleted(file.appProperties)) return
   if (kind === 'folder') {
     await pullFolder(env, file, options)
     return
@@ -400,7 +425,7 @@ async function pullOne(
 
   // Si el archivo ya no cuelga del árbol sincronizado (lo movieron fuera de la
   // carpeta o vive en la raíz de Mi unidad), la copia pasa a la papelera de
-  // Qomu en lugar de quedarse como residuo. Los archivos ajenos sin enlace se
+  // la aplicación en lugar de quedarse como residuo. Los archivos ajenos sin enlace se
   // ignoran sin registrar error.
   const folderId = await folderForParents(
     env,
@@ -420,7 +445,7 @@ async function pullOne(
     if (bytes && (await hashBytes(bytes)) !== link.baseHash) return
   }
   const content = await remoteContent(options.token, file, kind)
-  await pullIntoQomu(env, file, kind, content, options)
+  await pullLocal(env, file, kind, content, options)
 }
 
 /**
@@ -452,9 +477,10 @@ async function bootstrapStep(
     if (kind === 'folder') {
       const children = await listChildren(token, id)
       for (const child of children) {
-        if (child.trashed || child.appProperties?.qomuDeleted === '1') continue
+        await adoptDriveProperties(token, child)
+        if (child.trashed || isDriveDeleted(child.appProperties)) continue
         if (driveKindOf(child.mimeType) === 'folder') {
-          // Las carpetas vacías también deben existir en Qomu.
+          // Las carpetas vacías también deben existir en la aplicación.
           await pullFolder(env, child, options)
           queue.push(`folder:${child.id}`)
         } else {
@@ -569,7 +595,7 @@ async function pushToDrive(
   })
 }
 
-/** Conflicto: el que pierde se guarda como copia en Qomu, nunca se sobrescribe. */
+/** Conflicto: el que pierde se guarda como copia en la aplicación, nunca se sobrescribe. */
 async function resolveConflict(
   env: Env,
   file: db.FileMeta,
@@ -585,7 +611,7 @@ async function resolveConflict(
   const remoteWins = remoteModified > localModified
   const loser = remoteWins ? localContent : remoteContent
   const loserName = conflictName(
-    remoteWins ? file.name : qomuName(remote.name, link.driveKind),
+    remoteWins ? file.name : localFileName(remote.name, link.driveKind),
     new Date(),
   )
   const loserType = remoteWins ? file.contentType : contentTypeFor(link.driveKind, remote.mimeType)
@@ -616,7 +642,7 @@ async function resolveConflict(
   })
 
   if (remoteWins) {
-    await pullIntoQomu(env, remote, link.driveKind, remoteContent, {
+    await pullLocal(env, remote, link.driveKind, remoteContent, {
       token: options.token,
       connection: options.connection,
       folders: new Map(),
@@ -721,7 +747,7 @@ async function pushLocal(
 }
 
 /**
- * Crea en Drive lo que solo existe en Qomu: carpetas (padres primero) y
+ * Crea en Drive lo que solo existe en la aplicación: carpetas (padres primero) y
  * archivos locales sin enlace (los anteriores a conectar Drive). Va por
  * ciclos para no agotar el límite de subpeticiones.
  */
@@ -844,7 +870,8 @@ async function scanFolder(
     return true
   }
   for (const child of children) {
-    if (child.trashed || child.appProperties?.qomuDeleted === '1') continue
+    await adoptDriveProperties(token, child)
+    if (child.trashed || isDriveDeleted(child.appProperties)) continue
     const kind = driveKindOf(child.mimeType)
 
     if (kind === 'folder') {
@@ -896,7 +923,7 @@ async function scanFolder(
     }
     const local = state.fileById.get(link.fileId)
     if (!local) continue
-    const name = qomuName(child.name, kind)
+    const name = localFileName(child.name, kind)
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
     if (local.trashedAt) patch.trashed_at = null
     if (local.name !== name) patch.name = name
@@ -1005,7 +1032,7 @@ export async function syncWorkspace(env: Env, workspaceId: string): Promise<Sync
         summary.errors.push(describe(error))
       }
     }
-    // Primero lo local: así una edición en Qomu no se queda esperando a que
+    // Primero lo local: así una edición en la aplicación no se queda esperando a que
     // termine el recorrido de cambios de Drive.
     await pushLocal(env, connection, token, summary)
     await pullChanges(env, connection, token, summary)
@@ -1064,11 +1091,11 @@ export async function lockDriveFile(
   if (!await db.replaceDriveEditLease(env, workspaceId, fileId, current, next)) return false
   const remote = await getFile(token, link.driveFileId)
   const restriction = remote.contentRestrictions?.find((item) => item.readOnly)
-  if (restriction && !restriction.reason?.startsWith(LOCK_REASON)) {
+  if (restriction && !isOurLock(restriction.reason)) {
     await db.replaceDriveEditLease(env, workspaceId, fileId, next, EMPTY_EDIT_LEASE)
     return false
   }
-  if (!restriction) await setContentRestriction(token, link.driveFileId, true, LOCK_REASON)
+  if (!restriction) await setContentRestriction(token, link.driveFileId, true, lockReason(env))
   return true
 }
 
@@ -1089,7 +1116,7 @@ async function releaseDriveEditLease(
   if (!await db.replaceDriveEditLease(env, workspaceId, fileId, current, releasing)) return false
   try {
     const remote = await getFile(token, driveFileId)
-    if (remote.contentRestrictions?.some((item) => item.readOnly && item.reason?.startsWith(LOCK_REASON))) {
+    if (remote.contentRestrictions?.some((item) => item.readOnly && isOurLock(item.reason))) {
       await setContentRestriction(token, driveFileId, false, '')
     }
   } catch (error) {
@@ -1147,7 +1174,7 @@ export async function writeLinkedText(
   return applyDocxText(bytes, text)
 }
 
-/** Carpeta de Drive de una carpeta de Qomu; la crea (y a sus padres) si falta. */
+/** Carpeta de Drive de una carpeta de la aplicación; la crea (y a sus padres) si falta. */
 async function ensureDriveFolder(
   env: Env,
   connection: db.DriveConnection,
@@ -1166,7 +1193,7 @@ async function ensureDriveFolder(
   return created.id
 }
 
-/** Crea en Drive la carpeta de Qomu (incluidos sus padres) si aún no existe. */
+/** Crea en Drive la carpeta de la aplicación (incluidos sus padres) si aún no existe. */
 export async function createFolderInDrive(
   env: Env,
   workspaceId: string,
@@ -1179,7 +1206,7 @@ export async function createFolderInDrive(
   await ensureDriveFolder(env, connection, token, folderId)
 }
 
-/** Refleja en Drive el nombre o la ubicación de una carpeta de Qomu. */
+/** Refleja en Drive el nombre o la ubicación de una carpeta de la aplicación. */
 export async function updateFolderInDrive(
   env: Env,
   workspaceId: string,
@@ -1204,7 +1231,7 @@ export async function updateFolderInDrive(
   }
 }
 
-/** Mueve a la papelera de Drive la carpeta de Qomu (si está enlazada). */
+/** Mueve a la papelera de Drive la carpeta de la aplicación (si está enlazada). */
 export async function trashDriveFolder(
   env: Env,
   workspaceId: string,
@@ -1226,7 +1253,7 @@ export async function trashDriveFolder(
   return true
 }
 
-/** Refleja en Drive el nombre o la ubicación de un archivo de Qomu. */
+/** Refleja en Drive el nombre o la ubicación de un archivo de la aplicación. */
 export async function updateFileInDrive(
   env: Env,
   workspaceId: string,
@@ -1251,7 +1278,7 @@ export async function updateFileInDrive(
   }
 }
 
-/** Sube a Drive el contenido de un archivo de Qomu y guarda el enlace. */
+/** Sube a Drive el contenido de un archivo de la aplicación y guarda el enlace. */
 async function uploadFileToDrive(
   env: Env,
   connection: db.DriveConnection,
@@ -1265,7 +1292,7 @@ async function uploadFileToDrive(
     parentId,
     body: bytes,
     contentType: file.contentType || 'application/octet-stream',
-    appProperties: { qomuFileId: file.id },
+    appProperties: { [FILE_ID_PROPERTY]: file.id },
   })
   const version = Number(created.version ?? 0)
   const kind = driveKindOf(created.mimeType)
@@ -1289,7 +1316,7 @@ async function uploadFileToDrive(
   })
 }
 
-/** Sube a Drive un archivo creado en Qomu (sin enlace todavía). */
+/** Sube a Drive un archivo creado en la aplicación (sin enlace todavía). */
 export async function createFileInDrive(
   env: Env,
   workspaceId: string,
@@ -1305,7 +1332,7 @@ export async function createFileInDrive(
 }
 
 /**
- * Refleja en Drive la papelera de Qomu. Devuelve `false` si el archivo no está
+ * Refleja en Drive la papelera de la aplicación. Devuelve `false` si el archivo no está
  * enlazado (copia de conflicto) o no hay conexión: entonces no hay nada que mover.
  */
 export async function trashDriveFile(

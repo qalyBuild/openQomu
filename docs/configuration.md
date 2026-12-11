@@ -10,7 +10,7 @@ Vite inlines `VITE_*` values into the bundle. They are public: never put a secre
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `VITE_PRODUCT_NAME` | `openQomu` | Visible product name. |
+| `VITE_PRODUCT_NAME` | `openQomu` | Visible name of this instance. Use the same text in the `index.html` title, in `CAPACITOR_APP_NAME` and in `PRODUCT_NAME` on the files and MCP Workers. |
 | `VITE_ACCESS_MODE` | `open` | Access mode: `open` or `invite_only`. See [Self-hosting](self-hosting.md#closed-instance-optional). |
 | `VITE_FIREBASE_API_KEY` | empty | Firebase web API key. |
 | `VITE_FIREBASE_AUTH_DOMAIN` | empty | Firebase Auth domain. |

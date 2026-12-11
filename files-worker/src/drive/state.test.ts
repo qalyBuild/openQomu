@@ -6,12 +6,12 @@ import {
   exportMimeFor,
   isEditable,
   isUnderRoot,
-  qomuName,
+  localFileName,
   trashMirror,
 } from './state'
 
 describe('decideSync', () => {
-  it('empuja cuando solo cambia Qomu', () => {
+  it('empuja cuando solo cambia la aplicación', () => {
     expect(decideSync({ localChanged: true, remoteChanged: false })).toBe('push')
   })
 
@@ -92,10 +92,10 @@ describe('tipos de Drive', () => {
   })
 
   it('renombra el contenido exportado de los editores nativos', () => {
-    expect(qomuName('Plan', 'doc')).toBe('Plan.md')
-    expect(qomuName('Plan.md', 'doc')).toBe('Plan.md')
-    expect(qomuName('Hoja', 'sheet')).toBe('Hoja.csv')
-    expect(qomuName('Acta.docx', 'docx')).toBe('Acta.docx')
+    expect(localFileName('Plan', 'doc')).toBe('Plan.md')
+    expect(localFileName('Plan.md', 'doc')).toBe('Plan.md')
+    expect(localFileName('Hoja', 'sheet')).toBe('Hoja.csv')
+    expect(localFileName('Acta.docx', 'docx')).toBe('Acta.docx')
   })
 
   it('sabe qué export pide a Drive', () => {
@@ -105,11 +105,11 @@ describe('tipos de Drive', () => {
 })
 
 describe('papelera', () => {
-  it('lleva a la papelera de Qomu lo que se borra en Drive', () => {
+  it('lleva a la papelera de la aplicación lo que se borra en Drive', () => {
     expect(trashMirror(true, false)).toBe('trash')
   })
 
-  it('restaura en Qomu lo que se saca de la papelera de Drive', () => {
+  it('restaura en la aplicación lo que se saca de la papelera de Drive', () => {
     expect(trashMirror(false, true)).toBe('restore')
   })
 

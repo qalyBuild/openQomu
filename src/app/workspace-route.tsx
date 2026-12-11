@@ -4,6 +4,7 @@ import { useWorkspaces } from './workspaces-provider'
 import { WorkspaceDataProvider } from './workspace-data-provider'
 import { NotificationsProvider } from '@/presentation/features/notifications/notifications-provider'
 import { AppShell } from '@/presentation/components/layout/app-shell'
+import { PRODUCT_NAME, PRODUCT_TAGLINE } from '@/config/product'
 import { LoadingScreen } from '@/presentation/components/common/loading-screen'
 
 export function WorkspaceRoute() {
@@ -19,9 +20,9 @@ export function WorkspaceRoute() {
   const workspaceName = workspace?.name
   useEffect(() => {
     if (!workspaceName) return
-    document.title = `openQomu · ${workspaceName}`
+    document.title = `${PRODUCT_NAME} · ${workspaceName}`
     return () => {
-      document.title = 'openQomu — Tu equipo, en sintonía'
+      document.title = `${PRODUCT_NAME} — ${PRODUCT_TAGLINE}`
     }
   }, [workspaceName])
 

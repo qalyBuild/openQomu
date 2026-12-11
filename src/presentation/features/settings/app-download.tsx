@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/domain/services/file-service'
 import { isNativeApp, publicApkUrl } from '@/lib/app-url'
 import { isVersionNewer } from '@/lib/version'
+import { PRODUCT_NAME } from '@/config/product'
 import { cn } from '@/lib/utils'
 
 interface ApkInstallerPlugin {
@@ -139,7 +140,7 @@ export function AppDownload() {
             </span>
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Descarga la última versión de openQomu para Android. Al actualizar se conservan tu sesión
+            Descarga la última versión de {PRODUCT_NAME} para Android. Al actualizar se conservan tu sesión
             y tus datos.
           </p>
         </div>

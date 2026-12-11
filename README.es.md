@@ -10,7 +10,7 @@ openQomu es un espacio de trabajo colaborativo que puedes alojar tú: chat en ti
 - **Servicios opcionales:** Worker de archivos sobre almacenamiento compatible con S3, Worker de push para FCM, servidor MCP remoto para agentes de IA.
 - **Licencia:** AGPL-3.0-only. Consulta [docs/licensing.es.md](docs/licensing.es.md).
 
-openQomu es un proyecto independiente de código abierto. No está afiliado, respaldado ni soportado por ningún producto comercial con un nombre similar. Consulta [TRADEMARKS.es.md](TRADEMARKS.es.md).
+El nombre y el logotipo se rigen por [TRADEMARKS.es.md](TRADEMARKS.es.md).
 
 La web pública se mantiene en [openQomu-web](https://github.com/qalyBuild/openQomu-web).
 

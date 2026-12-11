@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { useContainer } from '@/app/auth-provider'
 import { useWorkspaceData } from '@/app/workspace-data-provider'
 import { formatRelative } from '@/lib/date'
+import { PRODUCT_NAME } from '@/config/product'
 import type { DriveStatus } from '@/domain/ports'
 
 export function DriveSettingsCard() {
@@ -109,7 +110,7 @@ export function DriveSettingsCard() {
     try {
       await drive.disconnect(workspace.id)
       setStatus(await drive.status(workspace.id))
-      toast.success('Drive desconectado. Los archivos siguen en Qomu.')
+      toast.success(`Drive desconectado. Los archivos siguen en ${PRODUCT_NAME}.`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo desconectar Drive.')
     } finally {

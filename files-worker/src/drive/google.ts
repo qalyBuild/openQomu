@@ -282,7 +282,7 @@ async function multipart(
   body: Uint8Array,
   contentType: string,
 ): Promise<{ boundary: string; payload: Uint8Array }> {
-  const boundary = `qomu${crypto.randomUUID().replace(/-/g, '')}`
+  const boundary = `openqomu${crypto.randomUUID().replace(/-/g, '')}`
   const payload = new Uint8Array(
     await new Blob([
       `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,
@@ -297,7 +297,7 @@ async function multipart(
 
 /**
  * Crea un archivo en Drive. Con `convertTo` se convierte a editor nativo:
- * es la vía de Qomu → Doc y reemplaza el contenido completo.
+ * es la vía de la aplicación → Doc y reemplaza el contenido completo.
  */
 export async function createFile(
   token: string,
@@ -365,7 +365,7 @@ export async function copyFile(
   return (await response.json()) as DriveFile
 }
 
-/** Candado visible en Drive mientras alguien edita en Qomu. */
+/** Candado visible en Drive mientras alguien edita en la aplicación. */
 export async function setContentRestriction(
   token: string,
   fileId: string,

@@ -7,18 +7,18 @@ const darkTheme = resolveTheme({
   name: 'Monokai',
   scheme: 'dark',
   version: 1,
-  author: 'Qomu',
+  author: 'openQomu',
   license: 'CC0-1.0',
   tokens: { background: 'oklch(0.22 0.01 106)', primary: '#e6db74' },
   options: { effects: ['glass'], font: 'geist-mono' },
 })
 
 const lightTheme = resolveTheme({
-  id: 'qomu-light',
-  name: 'Qomu Claro',
+  id: 'openqomu-light',
+  name: 'openQomu Claro',
   scheme: 'light',
   version: 1,
-  author: 'Qomu',
+  author: 'openQomu',
   license: 'CC0-1.0',
   tokens: {},
 })
@@ -52,7 +52,7 @@ describe('applyTheme', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(false)
     expect(document.documentElement.style.colorScheme).toBe('light')
     expect(document.body.classList.contains('theme-glass')).toBe(false)
-    expect(document.documentElement.dataset.theme).toBe('qomu-light')
+    expect(document.documentElement.dataset.theme).toBe('openqomu-light')
   })
 
   it('guarda una caché mínima para el boot y la puede leer', () => {
@@ -75,7 +75,7 @@ describe('applyTheme', () => {
       name: 'Liquid Glass',
       scheme: 'dark',
       version: 1,
-      author: 'Qomu',
+      author: 'openQomu',
       license: 'AGPL-3.0',
       tokens: {},
       options: {

@@ -185,7 +185,7 @@ El Worker expone `/health` y `/notify` y ejecuta un cron de un minuto que proces
 
 ## 7. Worker MCP (opcional)
 
-Cada despliegue aloja su propio servidor MCP. No hay un MCP público de openQomu: el MCP alojado de Qomu pertenece a Qomu y no sirve para otras instalaciones.
+Cada despliegue aloja su propio servidor MCP. No hay un MCP público de openQomu: el token de una instancia no sirve en otra.
 
 Guía completa: [mcp.es.md](mcp.es.md).
 

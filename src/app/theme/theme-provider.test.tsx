@@ -35,7 +35,7 @@ afterEach(() => {
 })
 
 describe('ThemeProvider', () => {
-  it('usa Qomu Oscuro por defecto', () => {
+  it('usa el tema oscuro por defecto', () => {
     renderProvider()
     expect(screen.getByTestId('id').textContent).toBe(DEFAULT_THEME_ID)
     expect(screen.getByTestId('scheme').textContent).toBe('dark')
@@ -50,9 +50,16 @@ describe('ThemeProvider', () => {
   it('migra la preferencia antigua y descarta la clave vieja', () => {
     localStorage.setItem('openqomu.theme', 'light')
     renderProvider()
-    expect(screen.getByTestId('id').textContent).toBe('qomu-light')
+    expect(screen.getByTestId('id').textContent).toBe('openqomu-light')
     expect(localStorage.getItem('openqomu.theme')).toBeNull()
-    expect(localStorage.getItem('openqomu.theme.id')).toBe('qomu-light')
+    expect(localStorage.getItem('openqomu.theme.id')).toBe('openqomu-light')
+  })
+
+  it('reescribe los ids de tema anteriores', () => {
+    localStorage.setItem('openqomu.theme.id', 'qomu-light')
+    renderProvider()
+    expect(screen.getByTestId('id').textContent).toBe('openqomu-light')
+    expect(localStorage.getItem('openqomu.theme.id')).toBe('openqomu-light')
   })
 
   it('cae en el tema por defecto si el id guardado no existe', () => {

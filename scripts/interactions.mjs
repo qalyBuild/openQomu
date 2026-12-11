@@ -63,7 +63,7 @@ async function checkThemes(workspaceId) {
     await button.click()
     await target.waitForFunction((value) => document.documentElement.dataset.theme === value, id)
   }
-  for (const id of ['liquid-glass-light', 'liquid-glass-dark', 'qomu-light', 'qomu-dark']) {
+  for (const id of ['liquid-glass-light', 'liquid-glass-dark', 'openqomu-light', 'openqomu-dark']) {
     await applyTheme(page, id)
     if (id === 'liquid-glass-dark') {
       await verifyDashboardGlass(workspaceId)

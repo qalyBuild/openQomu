@@ -4,8 +4,8 @@ import { BUILTIN_THEMES, DEFAULT_THEME_ID, findTheme } from './builtin'
 describe('temas incluidos', () => {
   it('ofrece claro, oscuro y ambos liquid glass', () => {
     expect(BUILTIN_THEMES.map(({ id }) => id)).toEqual([
-      'qomu-light',
-      'qomu-dark',
+      'openqomu-light',
+      'openqomu-dark',
       'liquid-glass-light',
       'liquid-glass-dark',
     ])
@@ -24,7 +24,7 @@ describe('temas incluidos', () => {
   })
 
   it('resuelve los tokens parciales sobre la base del esquema', () => {
-    const light = findTheme('qomu-light')!
+    const light = findTheme('openqomu-light')!
     expect(light.tokens.background).toBe('oklch(0.988 0.003 286)')
     expect(light.tokens.card).toBe(BUILTIN_THEMES[0].tokens.card)
     expect(light.options).toEqual({ font: 'geist', effects: [] })

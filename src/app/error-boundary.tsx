@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { PRODUCT_NAME } from '@/config/product'
 
 interface State {
   hasError: boolean
@@ -34,7 +35,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
             {this.state.message}. Recarga la página para continuar; tus datos están a salvo.
           </p>
           <Button className="mt-5" onClick={() => window.location.reload()}>
-            <RotateCcw className="size-4" /> Recargar openQomu
+            <RotateCcw className="size-4" /> Recargar {PRODUCT_NAME}
           </Button>
         </div>
       </div>

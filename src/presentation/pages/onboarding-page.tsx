@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PRODUCT_NAME } from '@/config/product'
 import { Logo, BrandMark } from '@/presentation/components/brand/logo'
 import { UserAvatar } from '@/presentation/components/common/user-avatar'
 import { useAuth, useContainer } from '@/app/auth-provider'
@@ -169,7 +170,7 @@ export function OnboardingPage() {
                 Configura tu espacio
               </p>
               <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">
-                {workspaces.length > 0 ? 'Crea otro espacio de trabajo' : 'Bienvenido a openQomu'}
+                {workspaces.length > 0 ? 'Crea otro espacio de trabajo' : `Bienvenido a ${PRODUCT_NAME}`}
               </h2>
               <p className="mt-1.5 text-sm text-muted-foreground">
                 Crea un espacio nuevo o únete al de tu equipo con un código.
@@ -258,7 +259,7 @@ export function OnboardingPage() {
                       id="invite-code"
                       value={code}
                       onChange={(event) => setCode(event.target.value.toUpperCase())}
-                      placeholder="QOMU123ABC"
+                      placeholder="ABC1234567"
                       className="font-mono tracking-widest"
                       maxLength={10}
                       autoComplete="off"
