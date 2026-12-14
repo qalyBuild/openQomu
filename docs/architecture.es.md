@@ -21,7 +21,7 @@ presentación ──▶ app (contenedor) ──▶ puertos del dominio ──▶
 | `src/infrastructure` | Adaptadores: `firebase`, `demo`, `capacitor`, `push`. |
 | `src/presentation` | Páginas, componentes de funcionalidades, primitivas de interfaz y hooks. |
 | `src/lib` | Utilidades pequeñas sin framework: fechas, URLs, clases CSS. |
-| `src/config` | Configuración de despliegue (`PRODUCT_NAME`, `PRODUCT_SLUG`). |
+| `src/config` | `PRODUCT_NAME` sale de `VITE_PRODUCT_NAME`. `PRODUCT_SLUG` es el identificador técnico fijo `openqomu`. |
 
 ## Puertos y adaptadores
 
@@ -41,17 +41,17 @@ Añadir un backend significa implementar los puertos; no hay que tocar dominio n
 | Espacio | `workspaces/{workspaceId}` | Slug más sufijo aleatorio, inmutable. |
 | Miembro | `workspaces/{id}/members/{uid}` | Rol: `owner`, `admin` o `member`. |
 | Canal | `workspaces/{id}/channels/{channelId}` | Público o privado con `memberIds`. |
-| Mensaje | `.../channels/{id}/messages/{messageId}` | Cuerpo, adjuntos, reacciones, respuesta, `deletedAt`. |
-| Tablero / columna | `.../boards/{id}` | Columnas con límite de trabajo en curso y color. |
-| Tarea | `.../boards/{id}/tasks/{taskId}` | Prioridad, etiquetas, dependencias, responsables, revisor. |
-| Página | `.../pages/{pageId}` | Documento de texto enriquecido. |
-| Archivo | `.../files/{fileId}` | Metadatos en Firestore, binario según el backend. |
-| Carpeta | `.../fileFolders/{folderId}` | Árbol de la biblioteca de archivos. |
-| Token MCP | `.../mcpTokens/{tokenId}` | Hash y scopes; el secreto se muestra una sola vez. |
-| Dispositivo | `.../devices/{deviceId}` | Token FCM por instalación. |
-| Cola de push | `.../pushOutbox/{eventId}` | Cola que procesa el Worker de push. |
+| Mensaje | `workspaces/{id}/channels/{channelId}/messages/{messageId}` | Cuerpo, adjuntos, reacciones, respuesta, `deletedAt`. |
+| Tablero | `workspaces/{id}/boards/{boardId}` | Las columnas tienen `id`, `name`, `color` e `isDone`. No hay límite de trabajo en curso. |
+| Tarea | `workspaces/{id}/boards/{boardId}/tasks/{taskId}` | Prioridad, etiquetas, dependencias, responsables, revisor. |
+| Página | `workspaces/{id}/pages/{pageId}` | Documento de texto enriquecido. |
+| Archivo | `workspaces/{id}/files/{fileId}` | Metadatos en Firestore, binario según el backend. |
+| Carpeta | `workspaces/{id}/folders/{folderId}` | Árbol de la biblioteca de archivos. |
+| Token MCP | `mcpTokens/{tokenHash}` | Colección raíz. Hash y scopes; el secreto se muestra una sola vez. |
+| Dispositivo | `users/{uid}/devices/{deviceId}` | Token FCM por instalación. |
+| Cola de push | `pushOutbox/{eventId}` | Cola raíz que procesa el Worker de push. |
 
-El borrado de mensajes es lógico: `deletedAt` marca la lápida, la interfaz la muestra una hora y después `push-worker` borra el documento. Los archivos pasan por papelera antes del borrado definitivo. Las tareas completadas conservan `completedAt`; a los 15 días `push-worker` borra la tarea, sus comentarios y sus adjuntos, y limpia las referencias desde dependientes. Por eso las métricas de finalización del dashboard describen el tablero actual y los últimos 15 días.
+El borrado de mensajes es lógico: `deletedAt` marca la lápida, la interfaz la muestra una hora y después `push-worker` borra el documento. Los archivos pasan por papelera antes del borrado definitivo. Las tareas completadas conservan `completedAt`; a los 15 días `push-worker` borra la tarea, sus comentarios, los metadatos de sus adjuntos y las referencias desde dependientes. También borra los binarios guardados en Firestore o Firebase Storage. Los binarios de S3, Supabase y el backend local permanecen en su almacén, porque este Worker no tiene esas credenciales. Por eso las métricas de finalización del dashboard describen el tablero actual y los últimos 15 días.
 
 ## Flujo de ejecución
 

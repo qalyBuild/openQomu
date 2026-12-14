@@ -41,8 +41,9 @@ if (filled.length > 0 && filled.length < firebaseKeys.length) {
   errors.push(`Firebase está a medias: faltan ${firebaseKeys.filter((key) => !env.get(key)).join(', ')}.`)
 }
 
-if (env.get('VITE_FILE_STORAGE') === 's3' && !env.get('VITE_FILES_URL')) {
-  errors.push('VITE_FILE_STORAGE=s3 necesita VITE_FILES_URL con la URL del Worker de archivos.')
+const fileStorage = env.get('VITE_FILE_STORAGE')
+if ((fileStorage === 's3' || fileStorage === 'supabase') && !env.get('VITE_FILES_URL')) {
+  errors.push(`VITE_FILE_STORAGE=${fileStorage} necesita VITE_FILES_URL con la URL del Worker de archivos.`)
 }
 
 if (env.get('VITE_FILES_URL') && !/^https?:\/\//.test(env.get('VITE_FILES_URL'))) {

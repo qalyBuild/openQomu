@@ -2,5 +2,7 @@
 # Cuenta de servicio con roles/datastore.user (una sola línea).
 FIREBASE_SERVICE_ACCOUNT=
 FIREBASE_PROJECT_ID=
+# Vacío usa openQomu. Debe coincidir con VITE_PRODUCT_NAME de la app.
+PRODUCT_NAME=
 MCP_SERVER_URL=http://localhost:8788/mcp
 MCP_ALLOWED_HOSTS=localhost,127.0.0.1

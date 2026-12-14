@@ -10,9 +10,9 @@ Solo estos archivos pueden diferir entre el repositorio público y un despliegue
 
 | Archivo | Motivo |
 | --- | --- |
-| `.env.local` | Credenciales y URLs. Nunca se versiona. |
-| `src/config/product.ts` | Nombre y slug del producto. |
-| `index.html` | Título del documento y meta descripción. |
+| `.env.local` | Credenciales, URLs y `VITE_PRODUCT_NAME`. Nunca se versiona. |
+| `src/config/product.ts` | Slug técnico `openqomu` y `PRODUCT_TAGLINE`. El nombre visible no se edita aquí. |
+| `index.html` | Meta descripción distinta del nombre del producto. El título del documento se inyecta desde `VITE_PRODUCT_NAME` al compilar. |
 | `wrangler.jsonc` (por Worker) | Identificadores de proyecto, buckets y orígenes permitidos. |
 | `android/app/google-services.json` | Configuración Android de Firebase. |
 | `android/keystore.properties` | Material de firma. |

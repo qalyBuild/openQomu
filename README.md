@@ -82,8 +82,8 @@ Every option is documented in [docs/configuration.md](docs/configuration.md). Th
 | --- | --- |
 | `VITE_FIREBASE_*` | Firebase project credentials. Without them the app runs in local mode. |
 | `VITE_PRODUCT_NAME` | Visible product name. Defaults to `openQomu`. |
-| `VITE_FILE_STORAGE` | `firestore`, `storage` or `s3`. |
-| `VITE_FILES_URL` | File Worker URL, only for `s3`. |
+| `VITE_FILE_STORAGE` | `firestore`, `storage`, `s3` or `supabase`. |
+| `VITE_FILES_URL` | File Worker URL. Required for `s3` and `supabase`. |
 | `VITE_PUSH_URL` | Push Worker URL. Optional. |
 | `VITE_MCP_URL` | MCP server URL. Optional. |
 | `VITE_PUBLIC_APP_URL` | Public URL used in shared links. Required for the Android app. |
@@ -138,7 +138,7 @@ Deleting a message keeps a visible tombstone for one hour, then the document is 
 
 ## Completed tasks
 
-A task that enters a final column (`isDone: true`) is kept for 15 days and then deleted permanently, together with its comments and attachments. The `push-worker` cron performs the purge and also removes references from dependent tasks. Without it, completed tasks remain in Firestore.
+A task that enters a final column (`isDone: true`) is kept for 15 days and then deleted permanently, together with its comments, attachment metadata and dependency references. The `push-worker` cron also deletes binaries stored in Firestore or Firebase Storage. S3, Supabase and local binaries stay in their store, because this Worker does not hold those credentials. Without it, completed tasks remain in Firestore.
 
 Dashboard completion metrics describe the current board and the last 15 days; they are not an all-time archive. The 14-day trend is unaffected.
 

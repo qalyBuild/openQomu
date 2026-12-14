@@ -109,7 +109,7 @@ docker build \
 docker run --rm -p 8080:80 openqomu
 ```
 
-Sin argumentos de compilación la imagen sirve el modo local. `docker-compose.yml` muestra la misma configuración con un archivo `.env`.
+Sin argumentos de compilación la imagen sirve el modo local. `docker-compose.yml` reenvía los argumentos de compilación `VITE_*` desde un archivo `.env` en la raíz del repositorio. Compose no lee `.env.local`. Esos argumentos incluyen el modo de acceso, el almacenamiento de archivos, Drive, push, MCP, la URL pública, la landing, los hosts de App Links, el client ID web de Google y `VITE_BASE_PATH`.
 
 ## 5. Worker de archivos (opcional)
 
@@ -167,21 +167,19 @@ Alternativas sin Worker: `VITE_FILE_STORAGE=firestore` (archivos pequeños, ≤7
 Envía notificaciones FCM, purga los mensajes eliminados caducados y borra las tareas completadas a los 15 días. Sin él la app funciona, pero no hay notificaciones, las lápidas permanecen en Firestore y las tareas hechas nunca se purgan.
 
 1. Crea una cuenta de servicio con `roles/datastore.user`, `roles/firebasecloudmessaging.admin` y `roles/storage.objectAdmin` (solo si usas Firebase Storage para adjuntos).
-2. Configura los secretos:
+2. Configura el secreto de la cuenta de servicio. `FIREBASE_PROJECT_ID` y `FCM_PROJECT_ID` son variables públicas de `wrangler.jsonc`, no secretos:
 
 ```bash
 cd push-worker
 npm ci
 npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
-npx wrangler secret put FIREBASE_PROJECT_ID
-npx wrangler secret put FCM_PROJECT_ID
 npm run deploy
 ```
 
-3. Ajusta `PUSH_ALLOWED_ORIGINS` en `wrangler.jsonc` y vuelve a desplegar. Si usas Firebase Storage, define `FIREBASE_STORAGE_BUCKET`; si no, se deduce de la URL de cada archivo.
+3. Define `FIREBASE_PROJECT_ID`, `FCM_PROJECT_ID` y `PUSH_ALLOWED_ORIGINS` en `wrangler.jsonc` y despliega. Si usas Firebase Storage, define `FIREBASE_STORAGE_BUCKET`; si no, se deduce de la URL de cada archivo.
 4. En el build de la app: `VITE_PUSH_URL=https://<host-del-worker>/notify`.
 
-El Worker expone `/health` y `/notify` y ejecuta un cron de un minuto que procesa la cola. Cada 15 minutos borra los mensajes cuyo `deletedAt` supera una hora y purga las tareas completadas hace más de 15 días. La purga incluye comentarios, adjuntos y referencias de dependencias, también en tableros pausados o deprecados.
+El Worker expone `/health` y `/notify` y ejecuta un cron de un minuto que procesa la cola. Cada 15 minutos borra los mensajes cuyo `deletedAt` supera una hora y purga las tareas completadas hace más de 15 días. La purga quita comentarios, metadatos de adjuntos y referencias de dependencias, también en tableros pausados o deprecados. También borra los binarios guardados en Firestore o Firebase Storage. Los binarios de S3, Supabase y el backend local permanecen en su almacén, porque este Worker no tiene esas credenciales.
 
 ## 7. Worker MCP (opcional)
 

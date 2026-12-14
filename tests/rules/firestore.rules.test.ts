@@ -502,6 +502,28 @@ describe('contenido y permisos', () => {
     )
   })
 
+  it('rechaza un cuerpo de más de 8000 caracteres al editar un mensaje', async () => {
+    await seedWorkspace()
+    const bob = dbFor(BOB)
+    const message = doc(bob, 'workspaces', WS, 'channels', 'ch-public', 'messages', 'm-largo')
+    await assertSucceeds(
+      setDoc(message, {
+        authorId: BOB,
+        authorName: 'Bob',
+        authorPhotoURL: null,
+        body: 'Hola',
+        createdAt: new Date().toISOString(),
+        editedAt: null,
+        deletedAt: null,
+        attachmentIds: [],
+        reactions: {},
+        replyToId: null,
+      }),
+    )
+    await assertFails(updateDoc(message, { body: 'A'.repeat(8001) }))
+    await assertSucceeds(updateDoc(message, { body: 'A'.repeat(8000) }))
+  })
+
   it('reserva el estado del tablero al creador y a los administradores del espacio', async () => {
     await seedWorkspace()
     const aliceBoard = doc(dbFor(ALICE), 'workspaces', WS, 'boards', 'board-1')

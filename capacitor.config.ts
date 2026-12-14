@@ -9,7 +9,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
  */
 const config: CapacitorConfig = {
   appId: process.env.CAPACITOR_APP_ID?.trim() || 'app.openqomu',
-  appName: process.env.CAPACITOR_APP_NAME?.trim() || 'openQomu',
+  appName: process.env.CAPACITOR_APP_NAME?.trim() || process.env.VITE_PRODUCT_NAME?.trim() || 'openQomu',
   webDir: 'dist',
   android: {
     backgroundColor: '#0c0b12',

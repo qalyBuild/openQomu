@@ -10,9 +10,9 @@ Only these files may differ between the public repository and a private deployme
 
 | File | Reason |
 | --- | --- |
-| `.env.local` | Credentials and URLs. Never committed. |
-| `src/config/product.ts` | Product name and slug. |
-| `index.html` | Document title and meta description. |
+| `.env.local` | Credentials, URLs and `VITE_PRODUCT_NAME`. Never committed. |
+| `src/config/product.ts` | Technical slug `openqomu` and `PRODUCT_TAGLINE`. The visible name is not edited here. |
+| `index.html` | Meta description beyond the product name. The document title is injected from `VITE_PRODUCT_NAME` at build time. |
 | `wrangler.jsonc` (per Worker) | Project IDs, buckets, allowed origins. |
 | `android/app/google-services.json` | Firebase Android configuration. |
 | `android/keystore.properties` | Signing material. |

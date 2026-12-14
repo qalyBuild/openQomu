@@ -9,6 +9,8 @@
   "vars": {
     // Ajusta estos valores a tu despliegue antes de publicar el Worker.
     "FIREBASE_PROJECT_ID": "",
+    // Vacío usa openQomu. Debe coincidir con VITE_PRODUCT_NAME de la app.
+    "PRODUCT_NAME": "",
     // URL pública del propio Worker, con la ruta /mcp.
     "MCP_SERVER_URL": "",
     // Hosts que puede usar el servidor MCP, separados por comas.

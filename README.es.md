@@ -82,8 +82,8 @@ Todas las opciones están en [docs/configuration.es.md](docs/configuration.es.md
 | --- | --- |
 | `VITE_FIREBASE_*` | Credenciales del proyecto de Firebase. Sin ellas la app usa el modo local. |
 | `VITE_PRODUCT_NAME` | Nombre visible del producto. Por defecto `openQomu`. |
-| `VITE_FILE_STORAGE` | `firestore`, `storage` o `s3`. |
-| `VITE_FILES_URL` | URL del Worker de archivos, solo con `s3`. |
+| `VITE_FILE_STORAGE` | `firestore`, `storage`, `s3` o `supabase`. |
+| `VITE_FILES_URL` | URL del Worker de archivos. Obligatoria con `s3` y `supabase`. |
 | `VITE_PUSH_URL` | URL del Worker de push. Opcional. |
 | `VITE_MCP_URL` | URL del servidor MCP. Opcional. |
 | `VITE_PUBLIC_APP_URL` | URL pública para enlaces compartidos. Obligatoria en la app Android. |
@@ -138,7 +138,7 @@ Al eliminar un mensaje queda visible como marca durante una hora y después el d
 
 ## Tareas completadas
 
-Una tarea que entra en una columna final (`isDone: true`) se conserva 15 días y después se borra definitivamente junto con sus comentarios y adjuntos. El cron de `push-worker` ejecuta la purga y también limpia las referencias desde tareas dependientes. Sin él, las tareas completadas permanecen en Firestore.
+Una tarea que entra en una columna final (`isDone: true`) se conserva 15 días y después se borra definitivamente junto con sus comentarios, los metadatos de sus adjuntos y las referencias desde dependientes. El cron de `push-worker` también borra los binarios guardados en Firestore o Firebase Storage. Los binarios de S3, Supabase y el backend local permanecen en su almacén, porque este Worker no tiene esas credenciales. Sin él, las tareas completadas permanecen en Firestore.
 
 Las métricas de finalización del dashboard describen el tablero actual y los últimos 15 días; no son un archivo histórico. El gráfico de 14 días no se ve afectado.
 

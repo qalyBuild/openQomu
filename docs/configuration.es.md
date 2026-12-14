@@ -2,7 +2,7 @@
 
 Español · [English](configuration.md)
 
-Copia `.env.example` a `.env.local`. Vite solo lee `.env.local`, que está ignorado por git.
+Copia `.env.example` a `.env.local`. Guarda los secretos en `.env.local`, que git ignora. Vite también carga `.env`, `.env.[mode]` y `.env.[mode].local` si existen, así que no pongas secretos en un archivo que se versiona.
 
 ## Variables de compilación
 
@@ -10,7 +10,7 @@ Vite incorpora los valores `VITE_*` al paquete. Son públicos: nunca pongas secr
 
 | Variable | Por defecto | Efecto |
 | --- | --- | --- |
-| `VITE_PRODUCT_NAME` | `openQomu` | Nombre visible de esta instancia. El mismo texto va en el título de `index.html`, en `CAPACITOR_APP_NAME` y en `PRODUCT_NAME` de los Workers de archivos y MCP. |
+| `VITE_PRODUCT_NAME` | `openQomu` | Nombre visible de esta instancia. El título del navegador se inyecta desde este valor al compilar. Usa el mismo texto en `CAPACITOR_APP_NAME` y en `PRODUCT_NAME` de los Workers de archivos y MCP. |
 | `VITE_ACCESS_MODE` | `open` | Modo de acceso: `open` o `invite_only`. Ver [Autoalojamiento](self-hosting.es.md#instancia-cerrada-opcional). |
 | `VITE_FIREBASE_API_KEY` | vacío | Clave web de Firebase. |
 | `VITE_FIREBASE_AUTH_DOMAIN` | vacío | Dominio de Firebase Auth. |
@@ -27,8 +27,9 @@ Vite incorpora los valores `VITE_*` al paquete. Son públicos: nunca pongas secr
 | `VITE_PUSH_URL` | vacío | URL del Worker de push (`/notify`). Opcional. |
 | `VITE_MCP_URL` | vacío | URL del servidor MCP. Opcional; oculta la configuración de IA cuando está vacía. |
 | `VITE_PUBLIC_APP_URL` | origen actual | URL pública para enlaces compartidos. Obligatoria en la app Android. |
+| `VITE_BASE_PATH` | `/` | Ruta base del paquete estático. Úsala con un subdirectorio como `/openqomu/` cuando el host no sirve la app en la raíz del dominio. `vite.config.ts` la lee del entorno y de `.env.local`. |
 | `VITE_APP_LINK_HOSTS` | vacío | Hosts extra de App Links de Android, separados por comas. |
-| `VITE_LANDING_URL` | `https://openqomu.web.app` | Landing pública externa. |
+| `VITE_LANDING_URL` | `https://openqomu.qaly.dev` | Landing pública externa. |
 | `VITE_APK_URL` | vacío | URL de descarga de la APK. Si está vacía, la sección Android se oculta. |
 | `VITE_GOOGLE_WEB_CLIENT_ID` | vacío | Client ID web de Google para el login nativo. |
 
@@ -50,7 +51,7 @@ Capacitor lee estas variables del entorno, no de `.env.local`:
 | Variable | Por defecto | Efecto |
 | --- | --- | --- |
 | `CAPACITOR_APP_ID` | `app.openqomu` | Identificador de la app Android. |
-| `CAPACITOR_APP_NAME` | `openQomu` | Nombre en el lanzador. |
+| `CAPACITOR_APP_NAME` | `VITE_PRODUCT_NAME`, o `openQomu` | Nombre en el lanzador. Si esta variable no está definida, Capacitor usa `VITE_PRODUCT_NAME` del entorno. |
 
 Propiedades de Gradle para `./gradlew`:
 
@@ -65,9 +66,9 @@ Cada Worker tiene su README y su `.dev.vars.example`. Los secretos se configuran
 
 | Worker | Valores públicos | Secretos |
 | --- | --- | --- |
-| `files-worker` | `FIREBASE_PROJECT_ID`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `FILES_ALLOWED_ORIGINS` | `FIREBASE_SERVICE_ACCOUNT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `FILE_URL_SECRET` |
+| `files-worker` | `FIREBASE_PROJECT_ID`, `PRODUCT_NAME`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `FILES_ALLOWED_ORIGINS` | `FIREBASE_SERVICE_ACCOUNT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `FILE_URL_SECRET`. Supabase necesita además `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` y `ADMIN_SYNC_SECRET`. Drive necesita además `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `DRIVE_TOKEN_KEY` y `DRIVE_APP_URL`. |
 | `push-worker` | `FIREBASE_PROJECT_ID`, `FCM_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `TASK_BACKFILL_ENABLED`, `PUSH_ALLOWED_ORIGINS` | `FIREBASE_SERVICE_ACCOUNT` |
-| `mcp-worker` | `FIREBASE_PROJECT_ID`, `MCP_SERVER_URL`, `MCP_ALLOWED_HOSTS` | `FIREBASE_SERVICE_ACCOUNT` |
+| `mcp-worker` | `FIREBASE_PROJECT_ID`, `PRODUCT_NAME`, `MCP_SERVER_URL`, `MCP_ALLOWED_HOSTS` | `FIREBASE_SERVICE_ACCOUNT` |
 
 ## Validación
 

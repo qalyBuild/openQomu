@@ -277,7 +277,9 @@ service cloud.firestore {
               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
               || ((resource.data.authorId == currentUid() || isAdmin(workspaceId))
                   && request.resource.data.authorId == resource.data.authorId
-                  && request.resource.data.createdAt == resource.data.createdAt)
+                  && request.resource.data.createdAt == resource.data.createdAt
+                  && request.resource.data.body is string
+                  && request.resource.data.body.size() <= 8000)
             );
           allow delete: if canAccessChannel(workspaceId, channelId)
             && (resource.data.authorId == currentUid() || isAdmin(workspaceId)

@@ -21,7 +21,7 @@ presentation ──▶ app (container) ──▶ domain ports ──▶ infrastr
 | `src/infrastructure` | Adapters: `firebase`, `demo`, `capacitor`, `push`. |
 | `src/presentation` | Pages, feature components, UI primitives and hooks. |
 | `src/lib` | Small framework-agnostic helpers: dates, URLs, class names. |
-| `src/config` | Deployment-level configuration (`PRODUCT_NAME`, `PRODUCT_SLUG`). |
+| `src/config` | `PRODUCT_NAME` comes from `VITE_PRODUCT_NAME`. `PRODUCT_SLUG` is the fixed technical id `openqomu`. |
 
 ## Ports and adapters
 
@@ -41,17 +41,17 @@ Adding a backend means implementing the ports; no domain or presentation code ch
 | Workspace | `workspaces/{workspaceId}` | Slug plus random suffix, immutable. |
 | Member | `workspaces/{id}/members/{uid}` | Role: `owner`, `admin` or `member`. |
 | Channel | `workspaces/{id}/channels/{channelId}` | Public or private with `memberIds`. |
-| Message | `.../channels/{id}/messages/{messageId}` | Body, attachments, reactions, reply, `deletedAt`. |
-| Board / Column | `.../boards/{id}` | Columns with WIP limits and colors. |
-| Task | `.../boards/{id}/tasks/{taskId}` | Priority, labels, dependencies, assignees, reviewer. |
-| Page | `.../pages/{pageId}` | Rich text JSON document. |
-| File | `.../files/{fileId}` | Metadata in Firestore, binary per storage backend. |
-| Folder | `.../fileFolders/{folderId}` | Tree structure for the file library. |
-| MCP token | `.../mcpTokens/{tokenId}` | Hash plus scopes; the secret is shown once. |
-| Device | `.../devices/{deviceId}` | FCM token per installation. |
-| Push outbox | `.../pushOutbox/{eventId}` | Queue processed by the push Worker. |
+| Message | `workspaces/{id}/channels/{channelId}/messages/{messageId}` | Body, attachments, reactions, reply, `deletedAt`. |
+| Board | `workspaces/{id}/boards/{boardId}` | Columns have `id`, `name`, `color` and `isDone`. There is no WIP limit. |
+| Task | `workspaces/{id}/boards/{boardId}/tasks/{taskId}` | Priority, labels, dependencies, assignees, reviewer. |
+| Page | `workspaces/{id}/pages/{pageId}` | Rich text JSON document. |
+| File | `workspaces/{id}/files/{fileId}` | Metadata in Firestore, binary per storage backend. |
+| Folder | `workspaces/{id}/folders/{folderId}` | Tree structure for the file library. |
+| MCP token | `mcpTokens/{tokenHash}` | Root collection. Hash plus scopes; the secret is shown once. |
+| Device | `users/{uid}/devices/{deviceId}` | FCM token per installation. |
+| Push outbox | `pushOutbox/{eventId}` | Root queue processed by the push Worker. |
 
-Deletion is soft for messages: `deletedAt` marks the tombstone, the interface shows it for one hour and `push-worker` deletes the document afterwards. Files have a trash state before permanent deletion. Completed tasks keep `completedAt`; after 15 days `push-worker` deletes the task, its comments and its attachments, and clears dependency references. Dashboard completion metrics therefore describe the current board and the last 15 days.
+Deletion is soft for messages: `deletedAt` marks the tombstone, the interface shows it for one hour and `push-worker` deletes the document afterwards. Files have a trash state before permanent deletion. Completed tasks keep `completedAt`; after 15 days `push-worker` deletes the task, its comments, its attachment metadata and dependency references. Binaries stored in Firestore or Firebase Storage are deleted with them. S3, Supabase and local binaries stay in their store, because this Worker does not hold those credentials. Dashboard completion metrics therefore describe the current board and the last 15 days.
 
 ## Runtime flow
 

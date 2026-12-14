@@ -8,9 +8,9 @@ The client is untrusted. Anyone can build a modified frontend against your Fireb
 
 - A user must be a member of a workspace to read or write its data.
 - Roles are `owner`, `admin` and `member`; destructive operations require ownership or administration.
-- Messages may only be edited or deleted by their author or an administrator.
+- A message may be edited or soft-deleted only by its author or an administrator (`owner` or `admin`). The channel creator may also hard-delete the message document.
 - Field immutability is enforced: `authorId`, `createdAt`, `workspaceId` and channel identifiers cannot change.
-- File size and body length limits are enforced in rules, not only in the UI.
+- Rules enforce the limits a modified client must not bypass. A message body is at most 8000 characters on create and on update. File metadata `size` is at most 25 MB, and an embedded Firestore payload is at most 1,000,000 characters. The app also refuses Firestore-backend files over 700 KB so the document stays under the 1 MiB limit; that 700 KB cap is not repeated in `firestore.rules`.
 - MCP tokens store a hash and scopes, never the secret.
 
 ## Known limits
@@ -18,7 +18,7 @@ The client is untrusted. Anyone can build a modified frontend against your Fireb
 - Local mode has no authentication and no multi-device sync: it is a single-browser workspace.
 - Firestore rules protect data, not availability. Use quotas and App Check if you expose an instance publicly.
 - Deleted messages remain readable by workspace members for one hour until `push-worker` purges them. Without the Worker they remain until you delete them manually.
-- Completed tasks remain in Firestore for 15 days until `push-worker` deletes them with their comments and attachments. Without the Worker they remain indefinitely.
+- Completed tasks remain in Firestore for 15 days until `push-worker` deletes them with their comments and attachment metadata. Binaries in Firestore and Firebase Storage are deleted too. S3, Supabase and local binaries stay in their store. Without the Worker the tasks remain indefinitely.
 - An administrator can read the content of a workspace. Document this in your organization's policies.
 
 ## Secrets

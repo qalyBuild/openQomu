@@ -57,7 +57,7 @@ The same cron deletes message documents whose `deletedAt` is older than one hour
 
 ## Completed task purge
 
-The cron also deletes tasks whose `completedAt` is older than 15 days, including tasks on paused or deprecated boards. Before deleting the task it removes its comments, its attachments and any dependency references from other tasks. Attachment blobs are deleted from Firestore and Firebase Storage; S3 blobs are left in place because this Worker does not hold S3 credentials.
+The cron also deletes tasks whose `completedAt` is older than 15 days, including tasks on paused or deprecated boards. Before deleting the task it removes its comments, its attachments and any dependency references from other tasks. Attachment blobs are deleted from Firestore and Firebase Storage. S3, Supabase and local binaries are left in place because this Worker does not hold those credentials.
 
 On the first run, a one-time backfill sets `completedAt = updatedAt` on tasks that were already in a final column before the field existed. It is disabled by default because it scans tasks; enable it with `TASK_BACKFILL_ENABLED=true` for a maintenance pass and turn it off afterwards. Progress is stored in `maintenance/taskCompletedAtBackfill`.
 

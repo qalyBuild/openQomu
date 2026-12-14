@@ -232,14 +232,14 @@ npx -y mcp-remote {MCP_URL} \\
 
 - **Espacio / workspace**: contenedor superior; por ejemplo, Qaly.
 - **Tablero / board**: agrupa tareas dentro de un espacio.
-- **Columna**: \`todo\`, \`doing\`, \`review\`, \`done\`. La columna con \`isDone: true\` es “hecho”.
+- **Columna**: \`dependents\` (Dependientes), \`todo\`, \`doing\`, \`review\`, \`done\`. La columna con \`isDone: true\` es “hecho”.
 - **Tarea**: título, descripción, prioridad, fecha límite, etiquetas, adjuntos, responsables y reviewer.
 - **Responsables**: \`assigneeIds\`.
 - **Responsable de revisión**: \`reviewerId\`.
 - **Tareas relacionadas**: una tarea en \`Dependientes\` puede depender de varias. Pasa a \`Por hacer\` cuando todas estén hechas y no admite tareas completadas.
 - **Prioridad \`paused\`**: “En pausa”. No cuenta como tarea abierta en el dashboard ni genera avisos de vencimiento.
 - Al mover una tarea a una columna \`isDone\`, \`reviewerId\` se borra por diseño.
-- Las tareas en \`isDone\` se eliminan definitivamente a los 15 días, con sus comentarios y adjuntos. No cuentes con tareas hechas antiguas.
+- Las tareas en \`isDone\` se eliminan definitivamente a los 15 días, con sus comentarios y los metadatos de sus adjuntos. Los binarios de S3, Supabase y el backend local permanecen en su almacén. No cuentes con tareas hechas antiguas.
 - Comentarios y adjuntos se migran al mover una tarea entre tableros/espacios desde la UI.
 
 ## Reglas de oro

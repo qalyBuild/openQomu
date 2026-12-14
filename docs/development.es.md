@@ -48,7 +48,7 @@ Los comandos de los Workers viven en su carpeta: `npm --prefix files-worker test
 - TypeScript en modo estricto; sin `any` salvo casos inevitables justificados en una línea.
 - Los identificadores van en inglés; los textos de interfaz en español.
 - Los comentarios explican el porqué, no el qué. Conserva los comentarios existentes al refactorizar.
-- El formato sigue los archivos existentes; `oxlint` controla la calidad.
+- El formato sigue los archivos existentes. `oxlint` comprueba la calidad con `npm run lint` y en CI; `npm run build` no lo ejecuta.
 
 ## Pruebas
 
@@ -81,5 +81,5 @@ docs(autoalojamiento): explicar los Workers
 
 1. Actualiza `CHANGELOG.md`.
 2. Sube `version` en `package.json` (versionado semántico).
-3. Etiqueta `vX.Y.Z`; la integración continua compila el paquete estático y la APK y adjunta ambos a la release de GitHub.
+3. Etiqueta `vX.Y.Z`. El workflow de Android compila la APK y adjunta `openqomu.apk` a la release de GitHub. El paquete estático no es un artefacto de la release: `pages.yml` publica `dist/` en GitHub Pages en cada push a `main`.
 4. Verifica la lista de comprobación de [self-hosting.es.md](self-hosting.es.md).

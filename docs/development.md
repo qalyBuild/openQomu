@@ -48,7 +48,7 @@ Worker commands live in their own directories: `npm --prefix files-worker test`,
 - TypeScript strict mode; no `any` unless unavoidable and justified in one line.
 - Spanish identifiers are not used: code in English, user-facing text in Spanish.
 - Comments explain why, not what. Keep existing comments intact when refactoring.
-- Formatting follows the existing files; `oxlint` gates the build.
+- Formatting follows the existing files. `oxlint` checks quality in `npm run lint` and in CI; `npm run build` does not run it.
 
 ## Tests
 
@@ -81,5 +81,5 @@ docs(self-hosting): explain the Workers
 
 1. Update `CHANGELOG.md`.
 2. Bump `version` in `package.json` (semantic versioning).
-3. Tag `vX.Y.Z`; CI builds the static bundle and the Android APK and attaches both to the GitHub release.
+3. Tag `vX.Y.Z`. The Android workflow builds the APK and attaches `openqomu.apk` to the GitHub release. The static bundle is not a release asset: `pages.yml` publishes `dist/` to GitHub Pages on every push to `main`.
 4. Verify the deployment checklist in [self-hosting.md](self-hosting.md).

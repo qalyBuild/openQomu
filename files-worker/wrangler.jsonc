@@ -9,6 +9,8 @@
   "vars": {
     // Ajusta estos valores a tu despliegue antes de publicar el Worker.
     "FIREBASE_PROJECT_ID": "",
+    // Vacío usa openQomu. Debe coincidir con VITE_PRODUCT_NAME de la app.
+    "PRODUCT_NAME": "",
     "S3_ENDPOINT": "",
     "S3_REGION": "",
     "S3_BUCKET": "",

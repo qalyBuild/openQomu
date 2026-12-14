@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PRODUCT_NAME } from '@/config/product'
 import { BUILTIN_THEMES, DEFAULT_THEME_ID, findTheme } from './builtin'
 
 describe('temas incluidos', () => {
@@ -9,7 +10,7 @@ describe('temas incluidos', () => {
       'liquid-glass-light',
       'liquid-glass-dark',
     ])
-    expect(findTheme(DEFAULT_THEME_ID)?.name).toBe('openQomu Oscuro')
+    expect(findTheme(DEFAULT_THEME_ID)?.name).toBe(`${PRODUCT_NAME} Oscuro`)
     expect(findTheme(DEFAULT_THEME_ID)?.scheme).toBe('dark')
   })
 

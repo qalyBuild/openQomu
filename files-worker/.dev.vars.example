@@ -1,9 +1,12 @@
 # Copia a `.dev.vars` para `npm run dev` en files-worker.
-# En producción: `npx wrangler secret put <NOMBRE>`.
+# En producción, los secretos van con `npx wrangler secret put`.
+# FIREBASE_PROJECT_ID, PRODUCT_NAME y el resto de valores públicos van en wrangler.jsonc.
 
 # JSON del service account con acceso a Firestore (una sola línea).
 FIREBASE_SERVICE_ACCOUNT=
 FIREBASE_PROJECT_ID=
+# Vacío usa openQomu. Debe coincidir con VITE_PRODUCT_NAME de la app.
+PRODUCT_NAME=
 
 # Almacenamiento compatible con S3: Backblaze B2, Cloudflare R2, MinIO, Wasabi…
 S3_ENDPOINT=https://s3.eu-central-003.backblazeb2.com

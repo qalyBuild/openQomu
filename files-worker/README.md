@@ -5,7 +5,7 @@ Stores openQomu binaries and serves downloads through temporary signed URLs. It 
 - **S3** (`VITE_FILE_STORAGE=s3`): metadata stays in Firestore under `workspaces/{workspaceId}/files/{fileId}` and the binary lives in the S3-compatible bucket under `workspaces/{workspaceId}/{fileId}`.
 - **Supabase** (`VITE_FILE_STORAGE=supabase`): metadata lives in the Supabase tables from `supabase/migrations` (`files`, `file_folders`, `workspace_members`) and binaries in the private `files` Storage bucket. When `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set, the Supabase backend takes priority.
 
-The Firestore backend limits each file to 700 KB because it uses a 1 MiB document; both Worker backends remove that limit. Supported S3 storage: Backblaze B2, Cloudflare R2, MinIO, Wasabi, AWS S3 and any service that implements the S3 API.
+The Firestore backend limits each file to 700 KB because it uses a 1 MiB document; both Worker backends raise that ceiling to 25 MB per file. Supported S3 storage: Backblaze B2, Cloudflare R2, MinIO, Wasabi, AWS S3 and any service that implements the S3 API.
 
 ## Endpoints
 

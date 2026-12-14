@@ -109,7 +109,7 @@ docker build \
 docker run --rm -p 8080:80 openqomu
 ```
 
-Without build args the image serves the local mode. `docker-compose.yml` shows the same configuration with an `.env` file.
+Without build args the image serves the local mode. `docker-compose.yml` forwards the `VITE_*` build arguments from a `.env` file in the repository root. Compose does not read `.env.local`. Those arguments include access mode, file storage, Drive, push, MCP, the public URL, the landing, App Link hosts, the Google web client ID and `VITE_BASE_PATH`.
 
 ## 5. File Worker (optional)
 
@@ -167,21 +167,19 @@ Alternatives without a Worker: `VITE_FILE_STORAGE=firestore` (small files, ≤70
 Sends FCM notifications, purges expired deleted messages and deletes completed tasks after 15 days. Without it the app works, but there are no push notifications, tombstones stay in Firestore and completed tasks are never purged.
 
 1. Create a service account with `roles/datastore.user`, `roles/firebasecloudmessaging.admin` and `roles/storage.objectAdmin` (only if you use Firebase Storage for attachments).
-2. Set secrets:
+2. Set the service account secret. `FIREBASE_PROJECT_ID` and `FCM_PROJECT_ID` are plain variables in `wrangler.jsonc`, not secrets:
 
 ```bash
 cd push-worker
 npm ci
 npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
-npx wrangler secret put FIREBASE_PROJECT_ID
-npx wrangler secret put FCM_PROJECT_ID
 npm run deploy
 ```
 
-3. Set `PUSH_ALLOWED_ORIGINS` in `wrangler.jsonc` and deploy. If you use Firebase Storage, set `FIREBASE_STORAGE_BUCKET`; otherwise it is inferred from each file URL.
+3. Set `FIREBASE_PROJECT_ID`, `FCM_PROJECT_ID` and `PUSH_ALLOWED_ORIGINS` in `wrangler.jsonc` and deploy. If you use Firebase Storage, set `FIREBASE_STORAGE_BUCKET`; otherwise it is inferred from each file URL.
 4. In the app build: `VITE_PUSH_URL=https://<worker-host>/notify`.
 
-The Worker exposes `/health` and `/notify` and runs a one-minute cron that processes the outbox. Every 15 minutes it deletes messages whose `deletedAt` is older than one hour and purges tasks completed more than 15 days ago. The purge includes comments, attachments and dependency references, including tasks on paused or deprecated boards.
+The Worker exposes `/health` and `/notify` and runs a one-minute cron that processes the outbox. Every 15 minutes it deletes messages whose `deletedAt` is older than one hour and purges tasks completed more than 15 days ago. The purge removes comments, attachment metadata and dependency references, including tasks on paused or deprecated boards. It also deletes binaries stored in Firestore or Firebase Storage. S3, Supabase and local binaries stay in their store, because this Worker does not hold those credentials.
 
 ## 7. MCP Worker (optional)
 
