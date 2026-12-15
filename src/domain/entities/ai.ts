@@ -4,11 +4,12 @@ export type McpScope = (typeof MCP_SCOPE_VALUES)[number]
 export const MCP_SCOPE_META: Record<McpScope, { label: string; description: string }> = {
   'openqomu:read': {
     label: 'Lectura',
-    description: 'Consultar espacios, tableros, tareas, miembros y comentarios.',
+    description: 'Consultar espacios, tableros, tareas, miembros, comentarios, documentos y chats.',
   },
   'openqomu:write': {
     label: 'Escritura',
-    description: 'Crear y modificar tareas, moverlas y añadir comentarios.',
+    description:
+      'Crear y modificar tareas, tableros, comentarios, documentos y mensajes de chat; borrar.',
   },
 }
 

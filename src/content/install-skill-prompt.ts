@@ -30,7 +30,7 @@ Eres un agente de código. Tu tarea es instalar la skill de ${PRODUCT_NAME} en e
 - Ajustes → IA: ${settingsUrl}
 - MCP remoto (Streamable HTTP): ${mcpUrl}
 - Autenticación: cabecera \`Authorization: Bearer \${${MCP_TOKEN_ENV}}\`
-- La skill se llama \`openqomu\` y sirve para consultar espacios, tableros, tareas, responsables, revisiones y comentarios.
+- La skill se llama \`openqomu\` y sirve para consultar y editar espacios, tableros, tareas, responsables, revisiones, comentarios, documentos y chats.
 
 ## 0. Compatibilidad
 

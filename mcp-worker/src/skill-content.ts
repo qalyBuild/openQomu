@@ -3,7 +3,7 @@
 
 export const SKILL_MARKDOWN = `---
 name: openQomu
-description: Opera espacios, tableros, tareas, responsables, revisiones y comentarios de openQomu mediante el MCP remoto de openQomu. Úsala cuando el usuario pregunte por tareas, tableros, carga de trabajo, revisiones o quiera crear, actualizar o mover trabajo.
+description: Opera espacios, tableros, tareas, responsables, revisiones, comentarios, documentos y chats de openQomu mediante el MCP remoto de openQomu. Úsala cuando el usuario pregunte por tareas, tableros, carga de trabajo, revisiones, páginas tipo Notion, canales o mensajes, o quiera crear, actualizar o mover trabajo o contenido.
 ---
 
 # openQomu
@@ -16,8 +16,8 @@ description: Opera espacios, tableros, tareas, responsables, revisiones y coment
 - El token se crea en **openQomu → Ajustes → IA**. Cópialo desde ahí.
 - Guárdalo en \`OPENQOMU_MCP_TOKEN\`; nunca lo escribas en el chat, en un archivo versionado ni en un commit.
 - Scopes:
-  - \`openqomu:read\`: consultar espacios, tableros, tareas, miembros y comentarios.
-  - \`openqomu:write\`: crear, actualizar, mover tareas, comentar y borrar.
+  - \`openqomu:read\`: consultar espacios, tableros, tareas, miembros, comentarios, documentos, canales y mensajes.
+  - \`openqomu:write\`: crear, actualizar, mover y borrar tareas, tableros, comentarios, documentos, canales y mensajes.
 - La URL del MCP la fija quien despliega la instancia (\`VITE_MCP_URL\`). Pídesela al usuario
   si no la conoces; no la inventes.
 - **Compatibilidad**: si ya tienes openQomu MCP funcionando, reutiliza la URL, el token y la
@@ -241,6 +241,8 @@ npx -y mcp-remote {MCP_URL} \\
 - Al mover una tarea a una columna \`isDone\`, \`reviewerId\` se borra por diseño.
 - Las tareas en \`isDone\` se eliminan definitivamente a los 15 días, con sus comentarios y los metadatos de sus adjuntos. Los binarios de S3, Supabase y el backend local permanecen en su almacén. No cuentes con tareas hechas antiguas.
 - Comentarios y adjuntos se migran al mover una tarea entre tableros/espacios desde la UI.
+- **Documento / página**: página tipo Notion con título, icono, contenido TipTap (\`content\`) y jerarquía (\`parentId\`). \`get_page\` devuelve además el texto plano en \`text\`; al crear o editar, \`content\` acepta TipTap JSON o texto/Markdown y el Worker lo convierte a TipTap.
+- **Canal / mensaje**: los canales pueden ser públicos o privados (con \`memberIds\`). Los mensajes admiten hilos (\`replyToId\`), adjuntos (\`attachmentIds\`) y reacciones. \`delete_page\` archiva la página (se puede restaurar con \`update_page\` y \`archived: false\`); \`delete_message\` y \`delete_channel\` también siguen las reglas de la app.
 
 ## Reglas de oro
 
@@ -267,6 +269,12 @@ npx -y mcp-remote {MCP_URL} \\
 - \`list_members\`
 - \`list_comments\`
 - \`list_files\`: archivos del espacio para usar como adjuntos.
+- \`list_pages\`: lista documentos con jerarquía; filtra por texto o padre y oculta archivados por defecto.
+- \`get_page\`: devuelve el documento completo con \`content\` (TipTap JSON) y \`text\` (texto plano).
+- \`list_channels\`: lista los canales de chat accesibles.
+- \`get_channel\`: detalle de un canal y sus miembros si es privado.
+- \`list_messages\`: mensajes del canal (más recientes primero con \`limit\`, paginación con \`nextBefore\`); filtra por texto, autor, hilo o fecha.
+- \`get_message\`: devuelve un mensaje con reacciones y adjuntos resueltos.
 
 ### Escritura
 
@@ -285,6 +293,16 @@ npx -y mcp-remote {MCP_URL} \\
 - \`update_column\`
 - \`delete_column\` (solo columnas vacías; nunca Dependientes)
 - \`transfer_task\`: mueve una tarea a otro tablero del mismo espacio con sus comentarios.
+- \`create_page\`
+- \`update_page\`: edita título, icono, contenido, padre o archivado; \`content\` acepta TipTap JSON o Markdown/texto.
+- \`delete_page\`: archiva la página (solo con confirmación explícita); se restaura con \`update_page\` y \`archived: false\`.
+- \`create_channel\`: crea un canal público o privado.
+- \`update_channel\`: cambia nombre, descripción, miembros (privados) o \`archived\`.
+- \`delete_channel\`: elimina el canal y sus mensajes (solo con confirmación explícita; para ocultarlo usa \`archived: true\`).
+- \`send_message\`: envía un mensaje, con adjuntos y respuesta a otro mensaje.
+- \`update_message\`: solo el autor edita su mensaje.
+- \`delete_message\`: soft delete; autor, creador del canal, admin u owner (solo con confirmación explícita).
+- \`toggle_reaction\`: añade o quita una reacción del usuario del token.
 
 Si el token pertenece a un solo espacio, \`workspaceId\` es opcional. Confirma antes de borrar, transferir o cambiar columnas.
 
@@ -329,6 +347,21 @@ Si el token pertenece a un solo espacio, \`workspaceId\` es opcional. Confirma a
 1. Localiza la tarea.
 2. Llama a \`add_comment\` con un cuerpo breve y útil.
 3. No incluyas secretos ni datos personales innecesarios.
+
+### Leer y editar un documento
+
+1. \`list_pages\` para localizar la página (por título o texto).
+2. \`get_page\` para leer \`text\` y, si hace falta preservar formato, \`content\`.
+3. \`update_page\` con el nuevo \`content\` (Markdown/texto o TipTap JSON). Para añadir una subpágina usa \`create_page\` con \`parentId\`.
+4. Para archivar o restaurar, confirma con el usuario y usa \`delete_page\` o \`update_page\` con \`archived\`.
+
+### Leer y escribir en el chat
+
+1. \`list_channels\` y, si es privado, comprueba \`memberIds\` con \`get_channel\`.
+2. \`list_messages\` con \`limit\`/\`before\` para leer el historial; filtra por \`query\`, \`authorId\` o \`replyToId\` para hilos.
+3. Para responder, usa \`send_message\` con \`replyToId\`.
+4. Edita solo tus mensajes con \`update_message\`; borra o reacciona con \`delete_message\` y \`toggle_reaction\`.
+5. Resuelve nombres de autores con \`list_members\` antes de mencionar o asignar.
 
 ## Errores frecuentes
 

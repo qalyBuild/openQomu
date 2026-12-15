@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PRODUCT_NAME } from '@/config/product'
 import {
   buildInstallSkillPrompt,
   PRODUCT_APP_URL,
@@ -50,7 +51,7 @@ describe('buildInstallSkillPrompt', () => {
   })
 
   it('mantiene la compatibilidad con instalaciones existentes', () => {
-    expect(prompt).toContain('Si ya tienes openQomu MCP funcionando')
+    expect(prompt).toContain(`Si ya tienes ${PRODUCT_NAME} MCP funcionando`)
     expect(prompt).toContain('no cambies la URL ni el token')
   })
 

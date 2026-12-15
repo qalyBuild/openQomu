@@ -81,8 +81,8 @@ Si `VITE_MCP_URL` está vacía, la app oculta **Ajustes → IA**.
 1. Entra en openQomu como usuario.
 2. Abre **Ajustes → IA**.
 3. Crea un token con nombre y scopes:
-   - `openqomu:read`: consultar espacios, tableros, tareas, miembros y comentarios.
-   - `openqomu:write`: crear, actualizar, mover y borrar tareas, asignar reviewer y comentar.
+   - `openqomu:read`: consultar espacios, tableros, tareas, miembros, comentarios, documentos, canales y mensajes.
+   - `openqomu:write`: crear, actualizar, mover y borrar tareas, tableros, comentarios, documentos, canales y mensajes; asignar reviewer.
 4. Copia el token y guárdalo fuera del repositorio.
 
 Guárdalo en `OPENQOMU_MCP_TOKEN` o en un archivo con permisos `600`:

@@ -81,8 +81,8 @@ If `VITE_MCP_URL` is empty, the app hides **Settings → AI**.
 1. Sign in to openQomu as a user.
 2. Open **Settings → AI**.
 3. Create a token with a name and scopes:
-   - `openqomu:read`: read workspaces, boards, tasks, members and comments.
-   - `openqomu:write`: create, update, move and delete tasks, assign reviewers and comment.
+   - `openqomu:read`: read workspaces, boards, tasks, members, comments, pages, channels and messages.
+   - `openqomu:write`: create, update, move and delete tasks, boards, comments, pages, channels and messages; assign reviewers.
 4. Copy the token and store it outside the repository.
 
 Store it in `OPENQOMU_MCP_TOKEN` or in a file with `600` permissions:

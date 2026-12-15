@@ -105,6 +105,50 @@ export interface TaskComment {
   editedAt?: string | null
 }
 
+export interface Page {
+  id: string
+  workspaceId: string
+  title: string
+  icon: string
+  content: string
+  parentId: string | null
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  updatedBy: string
+  archived: boolean
+}
+
+export type ChannelType = 'public' | 'private'
+
+export interface Channel {
+  id: string
+  workspaceId: string
+  name: string
+  description: string
+  type: ChannelType
+  createdBy: string
+  createdAt: string
+  archived: boolean
+  memberIds: string[]
+}
+
+export interface Message {
+  id: string
+  workspaceId: string
+  channelId: string
+  authorId: string
+  authorName: string
+  authorPhotoURL: string | null
+  body: string
+  createdAt: string
+  editedAt: string | null
+  deletedAt: string | null
+  attachmentIds: string[]
+  reactions: Record<string, string[]>
+  replyToId: string | null
+}
+
 export class ValidationError extends Error {}
 export class ForbiddenError extends Error {}
 export class NotFoundError extends Error {}
@@ -123,6 +167,16 @@ function asNumber(value: unknown, fallback = 0): number {
 
 function asStringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+function asStringRecord(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const output: Record<string, string[]> = {}
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    const ids = asStringArray(entry)
+    if (ids.length > 0) output[key] = ids
+  }
+  return output
 }
 
 export const DEPENDENTS_COLUMN_ID = 'dependents'
@@ -307,6 +361,63 @@ export function mapComment(
   }
 }
 
+export function mapPage(id: string, workspaceId: string, data: Record<string, unknown>): Page {
+  return {
+    id,
+    workspaceId,
+    title: asString(data.title, 'Sin título'),
+    icon: asString(data.icon, '📄'),
+    content: asString(data.content),
+    parentId: asNullableString(data.parentId),
+    createdBy: asString(data.createdBy),
+    createdAt: asString(data.createdAt, new Date().toISOString()),
+    updatedAt: asString(data.updatedAt, new Date().toISOString()),
+    updatedBy: asString(data.updatedBy),
+    archived: asBoolean(data.archived),
+  }
+}
+
+export function mapChannel(
+  id: string,
+  workspaceId: string,
+  data: Record<string, unknown>,
+): Channel {
+  return {
+    id,
+    workspaceId,
+    name: asString(data.name, 'canal'),
+    description: asString(data.description),
+    type: data.type === 'private' ? 'private' : 'public',
+    createdBy: asString(data.createdBy),
+    createdAt: asString(data.createdAt, new Date().toISOString()),
+    archived: asBoolean(data.archived),
+    memberIds: asStringArray(data.memberIds),
+  }
+}
+
+export function mapMessage(
+  id: string,
+  workspaceId: string,
+  channelId: string,
+  data: Record<string, unknown>,
+): Message {
+  return {
+    id,
+    workspaceId,
+    channelId,
+    authorId: asString(data.authorId),
+    authorName: asString(data.authorName, 'Usuario'),
+    authorPhotoURL: asNullableString(data.authorPhotoURL),
+    body: asString(data.body),
+    createdAt: asString(data.createdAt, new Date().toISOString()),
+    editedAt: asNullableString(data.editedAt),
+    deletedAt: asNullableString(data.deletedAt),
+    attachmentIds: asStringArray(data.attachmentIds),
+    reactions: asStringRecord(data.reactions),
+    replyToId: asNullableString(data.replyToId),
+  }
+}
+
 export function uniqueIds(values: string[] | undefined): string[] {
   return [...new Set((values ?? []).map((value) => value.trim()).filter(Boolean))]
 }
@@ -385,6 +496,165 @@ export function canDeleteComment(
     role === 'owner' ||
     role === 'admin'
   )
+}
+
+export function canManagePage(role: Member['role'], page: Page, uid: string): boolean {
+  return page.createdBy === uid || role === 'owner' || role === 'admin'
+}
+
+export function validatePageTitle(value: unknown): string {
+  if (typeof value !== 'string') throw new ValidationError('El título de la página es obligatorio.')
+  const title = value.trim()
+  if (title.length > 160) {
+    throw new ValidationError('El título de la página no puede superar 160 caracteres.')
+  }
+  return title || 'Sin título'
+}
+
+export function validatePageIcon(value: unknown): string {
+  if (value === undefined || value === null) return '📄'
+  if (typeof value !== 'string') throw new ValidationError('El icono no es válido.')
+  const icon = value.trim()
+  if (icon.length > 32) throw new ValidationError('El icono es demasiado largo.')
+  return icon || '📄'
+}
+
+export function descendantPageIds(pages: Page[], pageId: string): string[] {
+  const children = pages.filter((page) => page.parentId === pageId && page.id !== pageId)
+  return children.flatMap((child) => [child.id, ...descendantPageIds(pages, child.id)])
+}
+
+export function assertCanMovePage(pages: Page[], pageId: string, nextParentId: string | null): void {
+  if (nextParentId === null) return
+  if (nextParentId === pageId) {
+    throw new ValidationError('Una página no puede ser su propio padre.')
+  }
+  const parent = pages.find((page) => page.id === nextParentId && !page.archived)
+  if (!parent) throw new ValidationError('La página de destino no existe.')
+  if (descendantPageIds(pages, pageId).includes(nextParentId)) {
+    throw new ValidationError('No puedes mover una página dentro de una de sus subpáginas.')
+  }
+}
+
+export function slugifyChannelName(value: string): string {
+  return value
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+}
+
+export function normalizeChannelName(value: unknown): string {
+  if (typeof value !== 'string') throw new ValidationError('El nombre del canal es obligatorio.')
+  const normalized = slugifyChannelName(value.trim().replace(/^#/, ''))
+  if (normalized.length < 2) {
+    throw new ValidationError('El nombre del canal debe tener al menos 2 caracteres.')
+  }
+  if (normalized.length > 40) {
+    throw new ValidationError('El nombre del canal no puede superar los 40 caracteres.')
+  }
+  return normalized
+}
+
+export function channelNameKey(name: string): string {
+  return slugifyChannelName(name)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+}
+
+export function validateChannelDescription(value: unknown): string {
+  if (value === undefined || value === null) return ''
+  if (typeof value !== 'string') throw new ValidationError('La descripción no es válida.')
+  const description = value.trim()
+  if (description.length > 300) {
+    throw new ValidationError('La descripción del canal no puede superar 300 caracteres.')
+  }
+  return description
+}
+
+export function validateChannelType(value: unknown): ChannelType {
+  if (value === undefined) return 'public'
+  if (value !== 'public' && value !== 'private') {
+    throw new ValidationError('El tipo de canal no es válido.')
+  }
+  return value
+}
+
+export function canManageChannel(role: Member['role'], channel: Channel, uid: string): boolean {
+  return role === 'owner' || role === 'admin' || channel.createdBy === uid
+}
+
+export function canAccessChannel(role: Member['role'], channel: Channel, uid: string): boolean {
+  return (
+    channel.type === 'public' ||
+    role === 'owner' ||
+    role === 'admin' ||
+    channel.memberIds.includes(uid)
+  )
+}
+
+export const MAX_MESSAGE_LENGTH = 8000
+
+export function validateMessageBody(value: unknown, hasAttachments = false): string {
+  const raw = typeof value === 'string' ? value : ''
+  if (value !== undefined && value !== null && typeof value !== 'string') {
+    throw new ValidationError('El mensaje no es válido.')
+  }
+  const body = raw.trim()
+  if (!body && !hasAttachments) {
+    throw new ValidationError('Escribe un mensaje o adjunta un archivo.')
+  }
+  if (body.length > MAX_MESSAGE_LENGTH) {
+    throw new ValidationError(`El mensaje no puede superar los ${MAX_MESSAGE_LENGTH} caracteres.`)
+  }
+  return body
+}
+
+export function canEditMessage(message: Message, uid: string): boolean {
+  return message.authorId === uid
+}
+
+export function canDeleteMessage(
+  role: Member['role'],
+  channel: Channel,
+  message: Message,
+  uid: string,
+): boolean {
+  return (
+    message.authorId === uid ||
+    channel.createdBy === uid ||
+    role === 'owner' ||
+    role === 'admin'
+  )
+}
+
+export function validateReactionEmoji(value: unknown): string {
+  if (typeof value !== 'string') throw new ValidationError('La reacción no es válida.')
+  const emoji = value.trim()
+  if (!emoji) throw new ValidationError('La reacción no puede estar vacía.')
+  if (emoji.length > 32) throw new ValidationError('La reacción es demasiado larga.')
+  return emoji
+}
+
+export function toggleMessageReaction(
+  reactions: Record<string, string[]>,
+  emoji: string,
+  uid: string,
+): Record<string, string[]> {
+  const next: Record<string, string[]> = {}
+  for (const [key, uids] of Object.entries(reactions ?? {})) {
+    next[key] = [...uids]
+  }
+  const current = next[emoji] ?? []
+  if (current.includes(uid)) {
+    const filtered = current.filter((candidate) => candidate !== uid)
+    if (filtered.length > 0) next[emoji] = filtered
+    else delete next[emoji]
+  } else {
+    next[emoji] = [...current, uid]
+  }
+  return next
 }
 
 export function validateBoardName(value: unknown): string {

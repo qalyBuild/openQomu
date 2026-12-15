@@ -6,15 +6,24 @@ import { auditWrite } from './audit'
 import type { AuthProps } from './auth'
 import {
   assertWriteScope,
+  channelPath,
   commentPath,
   listBoards,
+  listChannels,
   listFiles,
   listMembers,
+  listMessages,
+  listPages,
   listTasks,
   listWorkspacesForUser,
+  messagePath,
+  pagePath,
   requireBoard,
+  requireChannel,
   requireFile,
   requireMembership,
+  requireMessage,
+  requirePage,
   requireTask,
   requireWorkspace,
   resolveWorkspaceId,
@@ -25,33 +34,52 @@ import {
   ForbiddenError,
   NotFoundError,
   ValidationError,
+  assertCanMovePage,
   assertColumnRemovable,
+  canAccessChannel,
   canDeleteComment,
+  canDeleteMessage,
   canDeleteTask,
   canEditComment,
+  canEditMessage,
   canManageBoard,
+  canManageChannel,
+  canManagePage,
+  channelNameKey,
   isDependentsColumn,
   isReviewColumn,
   mapComment,
   moveTasks,
   nextTaskOrder,
   normalizeBoardLabels,
+  normalizeChannelName,
   summarizeBoard,
+  toggleMessageReaction,
   uniqueIds,
   validateBoardName,
+  validateChannelDescription,
+  validateChannelType,
   validateColumns,
   validateDescription,
   validateDependencies,
   validateDueDate,
   validateLabels,
+  validateMessageBody,
+  validatePageIcon,
+  validatePageTitle,
   validatePriority,
+  validateReactionEmoji,
   validateTitle,
   type Board,
   type BoardColumn,
+  type Channel,
   type Member,
+  type Message,
+  type Page,
   type Task,
   type TaskComment,
 } from './domain'
+import { normalizePageContent, pageExcerpt, pageText } from './rich-text'
 import { productName, type Env } from './env'
 import {
   commitWrites,
@@ -64,14 +92,16 @@ import {
 const env = workerEnv as unknown as Env
 
 function instructions(product: string): string {
-  return `${product} es un espacio de trabajo con espacios, tableros, tareas, comentarios y miembros.
-- Un espacio (workspace) contiene tableros (boards).
+  return `${product} es un espacio de trabajo con espacios, tableros, tareas, comentarios, documentos (páginas tipo Notion), canales y mensajes de chat, archivos y miembros.
+- Un espacio (workspace) contiene tableros (boards), páginas (pages) y canales (channels).
 - Cada tablero tiene columnas; la columna con isDone=true representa "hecho".
 - Las tareas tienen assigneeIds (responsables) y reviewerId (responsable de revisión).
 - Al mover una tarea a una columna isDone, reviewerId se borra.
-- Nunca inventes IDs. Resuelve primero espacios, tableros y tareas.
+- Las páginas tienen título, icono, contenido TipTap y jerarquía con parentId. Al crear o editar, \`content\` acepta TipTap JSON o texto/Markdown.
+- Los canales pueden ser públicos o privados; los mensajes admiten hilos (replyToId), adjuntos y reacciones. Borrar un mensaje lo marca como eliminado (soft delete).
+- Nunca inventes IDs. Resuelve primero espacios, tableros, tareas, páginas, canales o mensajes.
 - Si el token pertenece a un solo espacio puedes omitir workspaceId.
-- No borres ni transfieras datos sin confirmación explícita del usuario.
+- No borres, archives ni transfieras datos sin confirmación explícita del usuario.
 - Si una herramienta devuelve un error de permisos, explícalo y no intentes saltarlo.`
 }
 
@@ -234,6 +264,20 @@ async function validateAttachments(workspaceId: string, ids: string[] | undefine
   return unique
 }
 
+function pageDetail(page: Page) {
+  return { ...page, text: pageText(page.content) }
+}
+
+async function deletePaths(paths: string[]): Promise<void> {
+  for (let index = 0; index < paths.length; index += 400) {
+    await commitWrites(
+      env,
+      [],
+      paths.slice(index, index + 400).map((path) => ({ path })),
+    )
+  }
+}
+
 function taskIsDone(task: Task, board: Board): boolean {
   return Boolean(task.completedAt) || Boolean(board.columns.find((column) => column.id === task.columnId)?.isDone)
 }
@@ -258,7 +302,7 @@ async function requireComment(
 
 export function createServer(): McpServer {
   const server = new McpServer(
-    { name: 'openqomu', version: '1.2.0' },
+    { name: 'openqomu', version: '1.3.0' },
     { instructions: instructions(productName(env)) },
   )
 
@@ -1429,6 +1473,784 @@ export function createServer(): McpServer {
           targetTaskId: id,
         })
         return { task: { ...moved }, commentsMoved: sourceComments.length }
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_pages',
+    {
+      title: 'Listar páginas',
+      description:
+        'Lista los documentos (páginas tipo Notion) de un espacio con su jerarquía. Filtra por texto o por página padre. Por defecto oculta las archivadas.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        query: z.string().optional(),
+        parentId: z.string().min(1).nullable().optional(),
+        includeArchived: z.boolean().optional(),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId, query, parentId, includeArchived }) => {
+      const current = auth()
+      return withErrors(async () => {
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const normalized = query?.trim().toLowerCase()
+        const items = (await listPages(env, workspaceIdResolved))
+          .filter((page) => (includeArchived ? true : !page.archived))
+          .filter((page) => {
+            if (parentId === null) return page.parentId === null
+            if (parentId !== undefined) return page.parentId === parentId
+            return true
+          })
+          .filter((page) => {
+            if (!normalized) return true
+            const haystack = `${page.title} ${pageText(page.content)}`.toLowerCase()
+            return haystack.includes(normalized)
+          })
+          .map((page) => ({
+            id: page.id,
+            title: page.title,
+            icon: page.icon,
+            parentId: page.parentId,
+            excerpt: pageExcerpt(page.content),
+            archived: page.archived,
+            createdBy: page.createdBy,
+            createdAt: page.createdAt,
+            updatedAt: page.updatedAt,
+            updatedBy: page.updatedBy,
+          }))
+        return { total: items.length, items }
+      })
+    },
+  )
+
+  server.registerTool(
+    'get_page',
+    {
+      title: 'Obtener página',
+      description:
+        'Devuelve una página completa: metadatos, contenido TipTap (`content`) y texto plano legible (`text`).',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        pageId: z.string().min(1),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId, pageId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const page = await requirePage(env, workspaceIdResolved, pageId)
+        return { page: pageDetail(page) }
+      })
+    },
+  )
+
+  server.registerTool(
+    'create_page',
+    {
+      title: 'Crear página',
+      description:
+        'Crea un documento (página tipo Notion). `content` acepta TipTap JSON o texto/Markdown y se normaliza a TipTap. `parentId` permite anidarla.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        title: z.string().min(1).max(160),
+        icon: z.string().max(32).optional(),
+        content: z.string().optional(),
+        parentId: z.string().min(1).nullable().optional(),
+      }),
+    },
+    async ({ workspaceId, title, icon, content, parentId: parentIdInput }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const id = crypto.randomUUID()
+        const parentId = parentIdInput ?? null
+        if (parentId !== null) {
+          const pages = await listPages(env, workspaceIdResolved)
+          assertCanMovePage(pages, id, parentId)
+        }
+        const now = new Date().toISOString()
+        const page: Page = {
+          id,
+          workspaceId: workspaceIdResolved,
+          title: validatePageTitle(title),
+          icon: validatePageIcon(icon),
+          content: normalizePageContent(content),
+          parentId,
+          createdBy: current.uid,
+          createdAt: now,
+          updatedAt: now,
+          updatedBy: current.uid,
+          archived: false,
+        }
+        await createDocument(env, `workspaces/${workspaceIdResolved}`, 'pages', id, {
+          title: page.title,
+          icon: page.icon,
+          content: page.content,
+          parentId: page.parentId,
+          createdBy: page.createdBy,
+          createdAt: page.createdAt,
+          updatedAt: page.updatedAt,
+          updatedBy: page.updatedBy,
+          archived: page.archived,
+        })
+        await audit(current, 'create_page', workspaceIdResolved, {
+          pageId: id,
+          title: page.title,
+          parentId,
+        })
+        return { page: pageDetail(page) }
+      })
+    },
+  )
+
+  server.registerTool(
+    'update_page',
+    {
+      title: 'Actualizar página',
+      description:
+        'Edita título, icono, contenido, página padre o estado archivado de un documento. `content` reemplaza el contenido y acepta TipTap JSON o texto/Markdown. Archivar/restaurar requiere ser el creador, admin u owner.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        pageId: z.string().min(1),
+        title: z.string().min(1).max(160).optional(),
+        icon: z.string().max(32).optional(),
+        content: z.string().optional(),
+        parentId: z.string().min(1).nullable().optional(),
+        archived: z.boolean().optional(),
+      }),
+    },
+    async ({ workspaceId, pageId, title, icon, content, parentId, archived }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const page = await requirePage(env, workspaceIdResolved, pageId)
+        const patch: Record<string, unknown> = {}
+        if (title !== undefined) patch.title = validatePageTitle(title)
+        if (icon !== undefined) patch.icon = validatePageIcon(icon)
+        if (content !== undefined) patch.content = normalizePageContent(content)
+        if (parentId !== undefined) {
+          const pages = await listPages(env, workspaceIdResolved)
+          assertCanMovePage(pages, pageId, parentId)
+          patch.parentId = parentId
+        }
+        if (archived !== undefined) {
+          if (archived !== page.archived && !canManagePage(membership.role, page, current.uid)) {
+            throw new ForbiddenError(
+              'Solo el creador, un admin o el owner pueden archivar o restaurar esta página.',
+            )
+          }
+          patch.archived = archived
+        }
+        if (Object.keys(patch).length === 0) return { page: pageDetail(page) }
+        const now = new Date().toISOString()
+        patch.updatedAt = now
+        patch.updatedBy = current.uid
+        await updateDocument(env, pagePath(workspaceIdResolved, pageId), patch)
+        await audit(current, 'update_page', workspaceIdResolved, {
+          pageId,
+          fields: Object.keys(patch).filter((field) => field !== 'updatedAt' && field !== 'updatedBy'),
+        })
+        return { page: pageDetail({ ...page, ...patch } as Page) }
+      })
+    },
+  )
+
+  server.registerTool(
+    'delete_page',
+    {
+      title: 'Eliminar página',
+      description:
+        'Archiva una página (eliminación lógica, como en la app). Sus subpáginas pasan a nivel raíz. Requiere ser su creador, admin u owner. Úsala solo con confirmación explícita.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        pageId: z.string().min(1),
+      }),
+      annotations: { destructiveHint: true, idempotentHint: true },
+    },
+    async ({ workspaceId, pageId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const page = await requirePage(env, workspaceIdResolved, pageId)
+        if (!canManagePage(membership.role, page, current.uid)) {
+          throw new ForbiddenError(
+            'Solo el creador, un admin o el owner pueden eliminar esta página.',
+          )
+        }
+        if (!page.archived) {
+          await updateDocument(env, pagePath(workspaceIdResolved, pageId), {
+            archived: true,
+            updatedAt: new Date().toISOString(),
+            updatedBy: current.uid,
+          })
+        }
+        await audit(current, 'delete_page', workspaceIdResolved, {
+          pageId,
+          title: page.title,
+        })
+        return { deleted: true, archived: true, pageId, title: page.title }
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_channels',
+    {
+      title: 'Listar canales',
+      description: 'Lista los canales de chat a los que tiene acceso el usuario del token.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        includeArchived: z.boolean().optional(),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId, includeArchived }) => {
+      const current = auth()
+      return withErrors(async () => {
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const items = (await listChannels(env, workspaceIdResolved))
+          .filter((channel) => canAccessChannel(membership.role, channel, current.uid))
+          .filter((channel) => (includeArchived ? true : !channel.archived))
+        return { total: items.length, items }
+      })
+    },
+  )
+
+  server.registerTool(
+    'get_channel',
+    {
+      title: 'Obtener canal',
+      description: 'Devuelve los datos de un canal de chat y sus miembros si es privado.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        channelId: z.string().min(1),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId, channelId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const channel = await requireChannel(env, workspaceIdResolved, channelId)
+        if (!canAccessChannel(membership.role, channel, current.uid)) {
+          throw new ForbiddenError('No tienes acceso a este canal.')
+        }
+        return { channel }
+      })
+    },
+  )
+
+  server.registerTool(
+    'create_channel',
+    {
+      title: 'Crear canal',
+      description:
+        'Crea un canal de chat público o privado. El nombre se normaliza a minúsculas y guiones. En canales privados, `memberIds` indica quién tiene acceso.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        name: z.string().min(2).max(40),
+        description: z.string().max(300).optional(),
+        type: z.enum(['public', 'private']).optional(),
+        memberIds: z.array(z.string()).optional(),
+      }),
+    },
+    async ({ workspaceId, name, description, type: typeInput, memberIds: memberIdsInput }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        const channelName = normalizeChannelName(name)
+        const descriptionValue = validateChannelDescription(description)
+        const type = validateChannelType(typeInput)
+        const existing = await listChannels(env, workspaceIdResolved)
+        if (
+          existing.some(
+            (channel) =>
+              !channel.archived && channelNameKey(channel.name) === channelNameKey(channelName),
+          )
+        ) {
+          throw new ValidationError(`El canal #${channelName} ya existe.`)
+        }
+        let memberIds: string[] = []
+        if (type === 'private') {
+          const requested = uniqueIds(memberIdsInput)
+          if (requested.length > 0) {
+            const members = await listMembers(env, workspaceIdResolved)
+            const valid = new Set(members.map((member) => member.uid))
+            const unknown = requested.find((uid) => !valid.has(uid))
+            if (unknown) throw new ValidationError(`El miembro ${unknown} no pertenece al espacio.`)
+          }
+          memberIds = uniqueIds([current.uid, ...requested])
+        }
+        const id = crypto.randomUUID()
+        const now = new Date().toISOString()
+        const channel: Channel = {
+          id,
+          workspaceId: workspaceIdResolved,
+          name: channelName,
+          description: descriptionValue,
+          type,
+          createdBy: current.uid,
+          createdAt: now,
+          archived: false,
+          memberIds,
+        }
+        await createDocument(env, `workspaces/${workspaceIdResolved}`, 'channels', id, {
+          name: channel.name,
+          description: channel.description,
+          type: channel.type,
+          createdBy: channel.createdBy,
+          createdAt: channel.createdAt,
+          archived: channel.archived,
+          memberIds: channel.memberIds,
+        })
+        await audit(current, 'create_channel', workspaceIdResolved, {
+          channelId: id,
+          name: channelName,
+          type,
+        })
+        return { channel }
+      })
+    },
+  )
+
+  server.registerTool(
+    'update_channel',
+    {
+      title: 'Actualizar canal',
+      description:
+        'Cambia nombre, descripción, miembros (solo privados) o estado archivado. Requiere ser admin/owner o el creador del canal.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        channelId: z.string().min(1),
+        name: z.string().min(2).max(40).optional(),
+        description: z.string().max(300).optional(),
+        archived: z.boolean().optional(),
+        memberIds: z.array(z.string()).optional(),
+      }),
+    },
+    async ({ workspaceId, channelId, name, description, archived, memberIds: memberIdsInput }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const channel = await requireChannel(env, workspaceIdResolved, channelId)
+        if (!canManageChannel(membership.role, channel, current.uid)) {
+          throw new ForbiddenError('No puedes editar este canal.')
+        }
+        const patch: Record<string, unknown> = {}
+        if (name !== undefined) {
+          const channelName = normalizeChannelName(name)
+          const existing = await listChannels(env, workspaceIdResolved)
+          if (
+            existing.some(
+              (item) =>
+                item.id !== channelId &&
+                !item.archived &&
+                channelNameKey(item.name) === channelNameKey(channelName),
+            )
+          ) {
+            throw new ValidationError(`El canal #${channelName} ya existe.`)
+          }
+          patch.name = channelName
+        }
+        if (description !== undefined) patch.description = validateChannelDescription(description)
+        if (archived !== undefined) patch.archived = archived
+        if (memberIdsInput !== undefined) {
+          if (channel.type !== 'private') {
+            throw new ValidationError('Los canales públicos no admiten memberIds.')
+          }
+          const requested = uniqueIds(memberIdsInput)
+          const members = await listMembers(env, workspaceIdResolved)
+          const valid = new Set(members.map((member) => member.uid))
+          const unknown = requested.find((uid) => !valid.has(uid))
+          if (unknown) throw new ValidationError(`El miembro ${unknown} no pertenece al espacio.`)
+          patch.memberIds = uniqueIds([channel.createdBy, ...requested])
+        }
+        if (Object.keys(patch).length === 0) return { channel }
+        await updateDocument(env, channelPath(workspaceIdResolved, channelId), patch)
+        await audit(current, 'update_channel', workspaceIdResolved, {
+          channelId,
+          fields: Object.keys(patch),
+        })
+        return { channel: { ...channel, ...patch } as Channel }
+      })
+    },
+  )
+
+  server.registerTool(
+    'delete_channel',
+    {
+      title: 'Eliminar canal',
+      description:
+        'Elimina definitivamente un canal y todos sus mensajes. Requiere ser admin/owner o el creador del canal. Úsalo solo con confirmación explícita; para ocultarlo conservando mensajes usa update_channel con archived=true.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        channelId: z.string().min(1),
+      }),
+      annotations: { destructiveHint: true, idempotentHint: true },
+    },
+    async ({ workspaceId, channelId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const channel = await requireChannel(env, workspaceIdResolved, channelId)
+        if (!canManageChannel(membership.role, channel, current.uid)) {
+          throw new ForbiddenError('No puedes eliminar este canal.')
+        }
+        const base = channelPath(workspaceIdResolved, channelId)
+        const [messages, typing, reads] = await Promise.all([
+          listCollection<Record<string, unknown>>(env, base, 'messages'),
+          listCollection<Record<string, unknown>>(env, base, 'typing'),
+          listCollection<Record<string, unknown>>(env, base, 'reads'),
+        ])
+        await deletePaths([
+          ...messages.map((item) => `${base}/messages/${item.id}`),
+          ...typing.map((item) => `${base}/typing/${item.id}`),
+          ...reads.map((item) => `${base}/reads/${item.id}`),
+          base,
+        ])
+        await audit(current, 'delete_channel', workspaceIdResolved, {
+          channelId,
+          name: channel.name,
+          messagesDeleted: messages.length,
+        })
+        return {
+          deleted: true,
+          channelId,
+          name: channel.name,
+          messagesDeleted: messages.length,
+        }
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_messages',
+    {
+      title: 'Listar mensajes',
+      description:
+        'Lista los mensajes de un canal en orden cronológico (devuelve los más recientes con `limit`). Filtra por texto, autor, hilo o fecha `before` (ISO). Usa `nextBefore` para paginar hacia atrás.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        channelId: z.string().min(1),
+        query: z.string().optional(),
+        authorId: z.string().optional(),
+        replyToId: z.string().optional(),
+        before: z.string().optional(),
+        includeDeleted: z.boolean().optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({
+      workspaceId,
+      channelId,
+      query,
+      authorId,
+      replyToId,
+      before,
+      includeDeleted,
+      limit: limitInput,
+    }) => {
+      const current = auth()
+      return withErrors(async () => {
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const channel = await requireChannel(env, workspaceIdResolved, channelId)
+        if (!canAccessChannel(membership.role, channel, current.uid)) {
+          throw new ForbiddenError('No tienes acceso a este canal.')
+        }
+        let beforeTime: number | null = null
+        if (before !== undefined) {
+          const parsed = Date.parse(before)
+          if (Number.isNaN(parsed)) {
+            throw new ValidationError('`before` debe ser una fecha ISO válida.')
+          }
+          beforeTime = parsed
+        }
+        const normalized = query?.trim().toLowerCase()
+        const limit = limitInput ?? 50
+        let messages = await listMessages(env, workspaceIdResolved, channelId)
+        if (!includeDeleted) messages = messages.filter((message) => !message.deletedAt)
+        if (normalized) {
+          messages = messages.filter((message) =>
+            `${message.body} ${message.authorName}`.toLowerCase().includes(normalized),
+          )
+        }
+        if (authorId) messages = messages.filter((message) => message.authorId === authorId)
+        if (replyToId) messages = messages.filter((message) => message.replyToId === replyToId)
+        if (beforeTime !== null) {
+          const threshold = beforeTime
+          messages = messages.filter((message) => Date.parse(message.createdAt) < threshold)
+        }
+        const total = messages.length
+        const page = messages.slice(Math.max(0, total - limit))
+        const hasMore = page.length < total
+        return {
+          total,
+          hasMore,
+          nextBefore: hasMore && page.length > 0 ? page[0].createdAt : null,
+          items: page,
+        }
+      })
+    },
+  )
+
+  server.registerTool(
+    'get_message',
+    {
+      title: 'Obtener mensaje',
+      description: 'Devuelve un mensaje de chat completo, con sus reacciones y adjuntos.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        channelId: z.string().min(1),
+        messageId: z.string().min(1),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId, channelId, messageId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const channel = await requireChannel(env, workspaceIdResolved, channelId)
+        if (!canAccessChannel(membership.role, channel, current.uid)) {
+          throw new ForbiddenError('No tienes acceso a este canal.')
+        }
+        const message = await requireMessage(env, workspaceIdResolved, channelId, messageId)
+        const attachments = await Promise.all(
+          message.attachmentIds.map(async (fileId) => {
+            try {
+              const file = await requireFile(env, workspaceIdResolved, fileId)
+              return {
+                id: file.id,
+                name: file.name,
+                size: file.size,
+                contentType: file.contentType,
+                url: file.url,
+              }
+            } catch {
+              return { id: fileId }
+            }
+          }),
+        )
+        return { message, attachments }
+      })
+    },
+  )
+
+  server.registerTool(
+    'send_message',
+    {
+      title: 'Enviar mensaje',
+      description:
+        'Envía un mensaje a un canal en nombre del usuario del token. Admite adjuntos por id y respuesta a otro mensaje (`replyToId`).',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        channelId: z.string().min(1),
+        body: z.string().max(8000).optional(),
+        attachmentIds: z.array(z.string()).optional(),
+        replyToId: z.string().nullable().optional(),
+      }),
+    },
+    async ({ workspaceId, channelId, body, attachmentIds: attachmentInput, replyToId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const channel = await requireChannel(env, workspaceIdResolved, channelId)
+        if (!canAccessChannel(membership.role, channel, current.uid)) {
+          throw new ForbiddenError('No tienes acceso a este canal.')
+        }
+        const attachmentIds = await validateAttachments(workspaceIdResolved, attachmentInput ?? [])
+        const messageBody = validateMessageBody(body, attachmentIds.length > 0)
+        const targetReplyId = replyToId?.trim() || null
+        if (targetReplyId) {
+          const parent = await requireMessage(env, workspaceIdResolved, channelId, targetReplyId)
+          if (parent.deletedAt) {
+            throw new ValidationError('No puedes responder a un mensaje eliminado.')
+          }
+        }
+        const id = crypto.randomUUID()
+        const now = new Date().toISOString()
+        const message: Message = {
+          id,
+          workspaceId: workspaceIdResolved,
+          channelId,
+          authorId: current.uid,
+          authorName: membership.displayName,
+          authorPhotoURL: membership.photoURL,
+          body: messageBody,
+          createdAt: now,
+          editedAt: null,
+          deletedAt: null,
+          attachmentIds,
+          reactions: {},
+          replyToId: targetReplyId,
+        }
+        await createDocument(env, channelPath(workspaceIdResolved, channelId), 'messages', id, {
+          authorId: message.authorId,
+          authorName: message.authorName,
+          authorPhotoURL: message.authorPhotoURL,
+          body: message.body,
+          createdAt: message.createdAt,
+          editedAt: message.editedAt,
+          deletedAt: message.deletedAt,
+          attachmentIds: message.attachmentIds,
+          reactions: message.reactions,
+          replyToId: message.replyToId,
+        })
+        await audit(current, 'send_message', workspaceIdResolved, {
+          channelId,
+          messageId: id,
+          length: message.body.length,
+          replyToId: targetReplyId,
+        })
+        return { message }
+      })
+    },
+  )
+
+  server.registerTool(
+    'update_message',
+    {
+      title: 'Editar mensaje',
+      description: 'Edita el texto de un mensaje propio en un canal.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        channelId: z.string().min(1),
+        messageId: z.string().min(1),
+        body: z.string().max(8000),
+      }),
+    },
+    async ({ workspaceId, channelId, messageId, body }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const channel = await requireChannel(env, workspaceIdResolved, channelId)
+        if (!canAccessChannel(membership.role, channel, current.uid)) {
+          throw new ForbiddenError('No tienes acceso a este canal.')
+        }
+        const message = await requireMessage(env, workspaceIdResolved, channelId, messageId)
+        if (message.deletedAt) throw new ValidationError('El mensaje está eliminado.')
+        if (!canEditMessage(message, current.uid)) {
+          throw new ForbiddenError('Solo el autor puede editar su mensaje.')
+        }
+        const messageBody = validateMessageBody(body)
+        if (!messageBody) throw new ValidationError('Escribe un mensaje o adjunta un archivo.')
+        const editedAt = new Date().toISOString()
+        await updateDocument(env, messagePath(workspaceIdResolved, channelId, messageId), {
+          body: messageBody,
+          editedAt,
+        })
+        await audit(current, 'update_message', workspaceIdResolved, {
+          channelId,
+          messageId,
+        })
+        return { message: { ...message, body: messageBody, editedAt } }
+      })
+    },
+  )
+
+  server.registerTool(
+    'delete_message',
+    {
+      title: 'Eliminar mensaje',
+      description:
+        'Marca un mensaje como eliminado (soft delete, como en la app). Puede hacerlo su autor, el creador del canal, un admin o el owner. Úsalo solo con confirmación explícita.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        channelId: z.string().min(1),
+        messageId: z.string().min(1),
+      }),
+      annotations: { destructiveHint: true, idempotentHint: true },
+    },
+    async ({ workspaceId, channelId, messageId }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const channel = await requireChannel(env, workspaceIdResolved, channelId)
+        if (!canAccessChannel(membership.role, channel, current.uid)) {
+          throw new ForbiddenError('No tienes acceso a este canal.')
+        }
+        const message = await requireMessage(env, workspaceIdResolved, channelId, messageId)
+        if (!canDeleteMessage(membership.role, channel, message, current.uid)) {
+          throw new ForbiddenError('No puedes eliminar este mensaje.')
+        }
+        const deletedAt = message.deletedAt ?? new Date().toISOString()
+        if (!message.deletedAt) {
+          await updateDocument(env, messagePath(workspaceIdResolved, channelId, messageId), {
+            reactions: {},
+            deletedAt,
+          })
+        }
+        await audit(current, 'delete_message', workspaceIdResolved, {
+          channelId,
+          messageId,
+        })
+        return { deleted: true, messageId, deletedAt }
+      })
+    },
+  )
+
+  server.registerTool(
+    'toggle_reaction',
+    {
+      title: 'Reaccionar a mensaje',
+      description: 'Añade o quita una reacción (emoji) del usuario del token en un mensaje.',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        channelId: z.string().min(1),
+        messageId: z.string().min(1),
+        emoji: z.string().min(1).max(32),
+      }),
+    },
+    async ({ workspaceId, channelId, messageId, emoji }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        const membership = await requireMembership(env, workspaceIdResolved, current.uid)
+        const channel = await requireChannel(env, workspaceIdResolved, channelId)
+        if (!canAccessChannel(membership.role, channel, current.uid)) {
+          throw new ForbiddenError('No tienes acceso a este canal.')
+        }
+        const message = await requireMessage(env, workspaceIdResolved, channelId, messageId)
+        if (message.deletedAt) throw new ValidationError('El mensaje está eliminado.')
+        const reaction = validateReactionEmoji(emoji)
+        const reactions = toggleMessageReaction(message.reactions, reaction, current.uid)
+        await updateDocument(env, messagePath(workspaceIdResolved, channelId, messageId), {
+          reactions,
+        })
+        await audit(current, 'toggle_reaction', workspaceIdResolved, {
+          channelId,
+          messageId,
+          emoji: reaction,
+        })
+        return { messageId, reactions }
       })
     },
   )

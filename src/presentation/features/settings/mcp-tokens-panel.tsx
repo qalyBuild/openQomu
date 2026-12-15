@@ -61,6 +61,22 @@ const MCP_TOOLS = [
   'update_column',
   'delete_column',
   'transfer_task',
+  'list_pages',
+  'get_page',
+  'create_page',
+  'update_page',
+  'delete_page',
+  'list_channels',
+  'get_channel',
+  'create_channel',
+  'update_channel',
+  'delete_channel',
+  'list_messages',
+  'get_message',
+  'send_message',
+  'update_message',
+  'delete_message',
+  'toggle_reaction',
 ]
 
 async function copyText(value: string): Promise<void> {

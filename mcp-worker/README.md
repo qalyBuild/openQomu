@@ -40,7 +40,7 @@ The service account needs `roles/datastore.user`. Set `FIREBASE_PROJECT_ID` in `
 
 ## Scopes
 
-- `openqomu:read`: list workspaces, boards, tasks, members and comments.
-- `openqomu:write`: create, update, move and delete tasks, assign reviewers and add comments.
+- `openqomu:read`: list workspaces, boards, tasks, members, comments, pages, channels and messages.
+- `openqomu:write`: create, update, move and delete tasks, boards, comments, pages, channels and messages.
 
 The canonical skill lives in `../skills/openqomu/SKILL.md`. After editing it run `npm run skill:sync` at the repository root; `npm run skill:check` fails when the copy in `src/skill-content.ts` is stale.

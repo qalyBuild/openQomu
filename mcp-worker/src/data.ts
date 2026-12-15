@@ -6,13 +6,19 @@ import {
   NotFoundError,
   ValidationError,
   mapBoard,
+  mapChannel,
   mapFile,
   mapMember,
+  mapMessage,
+  mapPage,
   mapTask,
   mapWorkspace,
   type Board,
+  type Channel,
   type FileMeta,
   type Member,
+  type Message,
+  type Page,
   type Task,
   type Workspace,
 } from './domain'
@@ -195,4 +201,92 @@ export async function requireTask(
   )
   if (!document) throw new NotFoundError('La tarea no existe.')
   return mapTask(document.id, workspaceId, boardId, document.data)
+}
+
+export function pagePath(workspaceId: string, pageId: string): string {
+  return `workspaces/${workspaceId}/pages/${pageId}`
+}
+
+export async function listPages(env: Env, workspaceId: string): Promise<Page[]> {
+  const documents = await listCollection<Record<string, unknown>>(
+    env,
+    `workspaces/${workspaceId}`,
+    'pages',
+  )
+  return documents
+    .map((document) => mapPage(document.id, workspaceId, document.data))
+    .sort(
+      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.title.localeCompare(b.title, 'es'),
+    )
+}
+
+export async function requirePage(
+  env: Env,
+  workspaceId: string,
+  pageId: string,
+): Promise<Page> {
+  const document = await getDocument<Record<string, unknown>>(env, pagePath(workspaceId, pageId))
+  if (!document) throw new NotFoundError('La página no existe.')
+  return mapPage(document.id, workspaceId, document.data)
+}
+
+export function channelPath(workspaceId: string, channelId: string): string {
+  return `workspaces/${workspaceId}/channels/${channelId}`
+}
+
+export function messagePath(workspaceId: string, channelId: string, messageId: string): string {
+  return `${channelPath(workspaceId, channelId)}/messages/${messageId}`
+}
+
+export async function listChannels(env: Env, workspaceId: string): Promise<Channel[]> {
+  const documents = await listCollection<Record<string, unknown>>(
+    env,
+    `workspaces/${workspaceId}`,
+    'channels',
+  )
+  return documents
+    .map((document) => mapChannel(document.id, workspaceId, document.data))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+}
+
+export async function requireChannel(
+  env: Env,
+  workspaceId: string,
+  channelId: string,
+): Promise<Channel> {
+  const document = await getDocument<Record<string, unknown>>(
+    env,
+    channelPath(workspaceId, channelId),
+  )
+  if (!document) throw new NotFoundError('El canal no existe.')
+  return mapChannel(document.id, workspaceId, document.data)
+}
+
+export async function listMessages(
+  env: Env,
+  workspaceId: string,
+  channelId: string,
+): Promise<Message[]> {
+  const documents = await listCollection<Record<string, unknown>>(
+    env,
+    channelPath(workspaceId, channelId),
+    'messages',
+  )
+  return documents
+    .map((document) => mapMessage(document.id, workspaceId, channelId, document.data))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+}
+
+export async function requireMessage(
+  env: Env,
+  workspaceId: string,
+  channelId: string,
+  messageId: string,
+): Promise<Message> {
+  const document = await getDocument<Record<string, unknown>>(
+    env,
+    messagePath(workspaceId, channelId, messageId),
+  )
+  if (!document) throw new NotFoundError('El mensaje no existe.')
+  return mapMessage(document.id, workspaceId, channelId, document.data)
 }
