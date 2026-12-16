@@ -6,3 +6,18 @@ FIREBASE_PROJECT_ID=
 PRODUCT_NAME=
 MCP_SERVER_URL=http://localhost:8788/mcp
 MCP_ALLOWED_HOSTS=localhost,127.0.0.1
+
+# Backend de archivos para upload_task_attachment. Vacío lo deduce de las credenciales.
+# Debe coincidir con VITE_FILE_STORAGE de la app: firestore, storage, s3 o supabase.
+FILE_STORAGE=
+# Backend storage (Firebase Storage).
+FIREBASE_STORAGE_BUCKET=
+# Backend s3.
+S3_ENDPOINT=
+S3_REGION=
+S3_BUCKET=
+S3_ACCESS_KEY_ID=
+S3_SECRET_ACCESS_KEY=
+# Backend supabase.
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=

@@ -79,6 +79,7 @@ import {
   type Task,
   type TaskComment,
 } from './domain'
+import { uploadWorkspaceFile } from './files'
 import { normalizePageContent, pageExcerpt, pageText } from './rich-text'
 import { productName, type Env } from './env'
 import {
@@ -99,6 +100,7 @@ function instructions(product: string): string {
 - Al mover una tarea a una columna isDone, reviewerId se borra.
 - Las páginas tienen título, icono, contenido TipTap y jerarquía con parentId. Al crear o editar, \`content\` acepta TipTap JSON o texto/Markdown.
 - Los canales pueden ser públicos o privados; los mensajes admiten hilos (replyToId), adjuntos y reacciones. Borrar un mensaje lo marca como eliminado (soft delete).
+- \`upload_task_attachment\` sube un archivo en base64 y lo anexa a una tarea.
 - Nunca inventes IDs. Resuelve primero espacios, tableros, tareas, páginas, canales o mensajes.
 - Si el token pertenece a un solo espacio puedes omitir workspaceId.
 - No borres, archives ni transfieras datos sin confirmación explícita del usuario.
@@ -638,6 +640,74 @@ export function createServer(): McpServer {
               createdAt: file.createdAt,
               url: file.url,
             })),
+        }
+      })
+    },
+  )
+
+  server.registerTool(
+    'upload_task_attachment',
+    {
+      title: 'Adjuntar archivo a tarea',
+      description:
+        'Sube un archivo (imagen, vídeo, PDF…) codificado en base64 y lo anexa a una tarea. Límite: 25 MB (700 KB con backend Firestore).',
+      inputSchema: z.object({
+        workspaceId: z.string().min(1).optional(),
+        boardId: z.string().min(1),
+        taskId: z.string().min(1),
+        name: z.string().min(1).max(120),
+        contentType: z.string().min(1).max(120).optional(),
+        contentBase64: z.string().min(1).max(36_000_000),
+      }),
+    },
+    async ({ workspaceId, boardId, taskId, name, contentType, contentBase64 }) => {
+      const current = auth()
+      return withErrors(async () => {
+        assertWriteScope(current)
+        const workspaceIdResolved = await resolve(workspaceId, current)
+        await requireMembership(env, workspaceIdResolved, current.uid)
+        await requireBoard(env, workspaceIdResolved, boardId)
+        const task = await requireTask(env, workspaceIdResolved, boardId, taskId)
+        const uploaded = await uploadWorkspaceFile(env, workspaceIdResolved, {
+          name,
+          contentType,
+          contentBase64,
+          uploadedBy: current.uid,
+        })
+        const now = new Date().toISOString()
+        const updated: Task = {
+          ...task,
+          attachmentIds: uniqueIds([...task.attachmentIds, uploaded.file.id]),
+          updatedAt: now,
+        }
+        try {
+          await updateDocument(env, taskPath(workspaceIdResolved, boardId, taskId), {
+            attachmentIds: updated.attachmentIds,
+            updatedAt: now,
+          })
+        } catch (error) {
+          await uploaded.cleanup().catch(() => undefined)
+          throw error
+        }
+        await audit(current, 'upload_task_attachment', workspaceIdResolved, {
+          boardId,
+          taskId,
+          fileId: uploaded.file.id,
+          name: uploaded.file.name,
+          size: uploaded.file.size,
+          contentType: uploaded.file.contentType,
+        })
+        return {
+          file: {
+            id: uploaded.file.id,
+            name: uploaded.file.name,
+            size: uploaded.file.size,
+            contentType: uploaded.file.contentType,
+            uploadedBy: uploaded.file.uploadedBy,
+            createdAt: uploaded.file.createdAt,
+            url: uploaded.file.url,
+          },
+          task: { ...updated },
         }
       })
     },

@@ -22,9 +22,10 @@ export interface FirestoreDelete {
   path: string
 }
 
-let accessTokenCache:
-  | { serviceAccount: string; token: string; expiresAt: number }
-  | null = null
+const accessTokenCache = new Map<
+  string,
+  { serviceAccount: string; token: string; expiresAt: number }
+>()
 
 function documentsBase(env: Env): string {
   if (env.FIREBASE_EMULATOR_HOST) {
@@ -55,13 +56,17 @@ function idFromName(name: string | undefined): string {
   return decodeURIComponent(name.split('/').pop() ?? '')
 }
 
-async function getAccessToken(env: Env): Promise<string> {
+export async function getGoogleAccessToken(
+  env: Env,
+  scope = 'https://www.googleapis.com/auth/datastore',
+): Promise<string> {
+  const cached = accessTokenCache.get(scope)
   if (
-    accessTokenCache &&
-    accessTokenCache.serviceAccount === env.FIREBASE_SERVICE_ACCOUNT &&
-    Date.now() < accessTokenCache.expiresAt - 60_000
+    cached &&
+    cached.serviceAccount === env.FIREBASE_SERVICE_ACCOUNT &&
+    Date.now() < cached.expiresAt - 60_000
   ) {
-    return accessTokenCache.token
+    return cached.token
   }
 
   const serviceAccount = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT) as {
@@ -69,9 +74,7 @@ async function getAccessToken(env: Env): Promise<string> {
     private_key: string
   }
   const key = await importPKCS8(serviceAccount.private_key, 'RS256')
-  const assertion = await new SignJWT({
-    scope: 'https://www.googleapis.com/auth/datastore',
-  })
+  const assertion = await new SignJWT({ scope })
     .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
     .setIssuer(serviceAccount.client_email)
     .setAudience('https://oauth2.googleapis.com/token')
@@ -92,11 +95,11 @@ async function getAccessToken(env: Env): Promise<string> {
     throw new Error(`No se pudo autenticar el service account (${response.status}).`)
   }
   const payload = (await response.json()) as { access_token: string; expires_in: number }
-  accessTokenCache = {
+  accessTokenCache.set(scope, {
     serviceAccount: env.FIREBASE_SERVICE_ACCOUNT,
     token: payload.access_token,
     expiresAt: Date.now() + payload.expires_in * 1000,
-  }
+  })
   return payload.access_token
 }
 
@@ -106,7 +109,8 @@ async function firestoreFetch(
   init: RequestInit = {},
   retry = true,
 ): Promise<Response> {
-  const token = env.FIREBASE_EMULATOR_HOST ? null : await getAccessToken(env)
+  const scope = 'https://www.googleapis.com/auth/datastore'
+  const token = env.FIREBASE_EMULATOR_HOST ? null : await getGoogleAccessToken(env, scope)
   const response = await fetch(`${documentsBase(env)}${path}`, {
     ...init,
     headers: {
@@ -116,7 +120,7 @@ async function firestoreFetch(
     },
   })
   if (response.status === 401 && retry && token) {
-    accessTokenCache = null
+    accessTokenCache.delete(scope)
     return firestoreFetch(env, path, init, false)
   }
   return response

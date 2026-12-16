@@ -10,7 +10,7 @@ This guide covers the full deployment: service account, Worker, app connection, 
 
 - A Cloudflare account with Workers.
 - A Firebase project with Firestore and the openQomu app already deployed.
-- A Google Cloud service account with `roles/datastore.user`.
+- A Google Cloud service account with `roles/datastore.user` (plus `roles/storage.objectAdmin` only if you use the Firebase Storage file backend).
 - Node.js and npm.
 - An HTTPS host for the Worker: a custom domain or `<worker>.<account>.workers.dev`.
 
@@ -19,7 +19,7 @@ This guide covers the full deployment: service account, Worker, app connection, 
 1. Open Google Cloud Console in the Firebase project.
 2. Go to **IAM & Admin → Service accounts**.
 3. Create a service account, for example `openqomu-mcp`.
-4. Grant only the **Datastore User** role (`roles/datastore.user`). Do not use owner or Firebase Admin.
+4. Grant only the **Datastore User** role (`roles/datastore.user`). Add **Storage Object Admin** (`roles/storage.objectAdmin`) only if `upload_task_attachment` uses the `storage` backend. Do not use owner or Firebase Admin.
 5. Create a JSON key and store it outside the repository.
 
 The Worker uses Firestore REST with that account. The account bypasses Firestore rules, so the Worker checks workspace membership and token scopes itself.
@@ -43,6 +43,17 @@ Edit `mcp-worker/wrangler.jsonc`:
 - `MCP_ALLOWED_HOSTS`: allowed hosts separated by commas, without a scheme. With `workers.dev`, it looks like `openqomu-mcp.your-account.workers.dev`.
 
 For a custom domain, configure it in Cloudflare Workers first and use that host in both variables. Keep every valid host in `MCP_ALLOWED_HOSTS`.
+
+### File uploads
+
+`upload_task_attachment` stores binaries using the same backend as the app. Set `FILE_STORAGE` to `firestore`, `storage`, `s3` or `supabase`; when empty it is inferred from the configured credentials. Add the credentials for that backend to the MCP Worker:
+
+- `firestore`: no extra configuration; maximum 700 KB per file.
+- `storage`: set `FIREBASE_STORAGE_BUCKET` and give the service account `roles/storage.objectAdmin`.
+- `s3`: set `S3_ENDPOINT`, `S3_REGION` and `S3_BUCKET` in `wrangler.jsonc`, and the `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` secrets.
+- `supabase`: set the `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` secrets.
+
+Without `FILE_STORAGE`, the order is `supabase`, then `storage`, then `s3`, then `firestore`. The tool accepts base64 content up to 25 MB and appends the file ID to the task's `attachmentIds`.
 
 ## 3. Deploy the Worker
 
@@ -82,7 +93,7 @@ If `VITE_MCP_URL` is empty, the app hides **Settings → AI**.
 2. Open **Settings → AI**.
 3. Create a token with a name and scopes:
    - `openqomu:read`: read workspaces, boards, tasks, members, comments, pages, channels and messages.
-   - `openqomu:write`: create, update, move and delete tasks, boards, comments, pages, channels and messages; assign reviewers.
+   - `openqomu:write`: create, update, move and delete tasks, boards, comments, pages, channels and messages; upload attachments; assign reviewers.
 4. Copy the token and store it outside the repository.
 
 Store it in `OPENQOMU_MCP_TOKEN` or in a file with `600` permissions:
@@ -162,7 +173,7 @@ The local Worker uses the project's real Firestore. It does not use the app emul
 
 ## 9. Security and operations
 
-- The service account is the most critical secret. It only needs `roles/datastore.user`.
+- The service account is the most critical secret. It needs `roles/datastore.user`, plus `roles/storage.objectAdmin` only when the file backend is `storage`.
 - The Worker bypasses Firestore rules; authorization is enforced in code with membership and scopes.
 - Writes are recorded in `mcpAuditLogs`.
 - The rate limit is 60 requests per minute per token, per isolate. It is not global.

@@ -14,7 +14,15 @@
     // URL pública del propio Worker, con la ruta /mcp.
     "MCP_SERVER_URL": "",
     // Hosts que puede usar el servidor MCP, separados por comas.
-    "MCP_ALLOWED_HOSTS": ""
+    "MCP_ALLOWED_HOSTS": "",
+    // Backend de archivos: firestore, storage, s3 o supabase. Vacío lo deduce de las credenciales.
+    "FILE_STORAGE": "",
+    // Bucket de Firebase Storage para el backend storage.
+    "FIREBASE_STORAGE_BUCKET": "",
+    // Almacenamiento S3 para el backend s3.
+    "S3_ENDPOINT": "",
+    "S3_REGION": "",
+    "S3_BUCKET": ""
   },
   "dev": {
     "port": 8788

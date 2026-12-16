@@ -7,7 +7,6 @@ import {
   ValidationError,
   mapBoard,
   mapChannel,
-  mapFile,
   mapMember,
   mapMessage,
   mapPage,
@@ -15,7 +14,6 @@ import {
   mapWorkspace,
   type Board,
   type Channel,
-  type FileMeta,
   type Member,
   type Message,
   type Page,
@@ -102,34 +100,7 @@ export async function resolveWorkspaceId(
   throw new ValidationError('Indica workspaceId: perteneces a varios espacios.')
 }
 
-export function filePath(workspaceId: string, fileId: string): string {
-  return `workspaces/${workspaceId}/files/${fileId}`
-}
-
-export async function listFiles(env: Env, workspaceId: string): Promise<FileMeta[]> {
-  const documents = await listCollection<Record<string, unknown>>(
-    env,
-    `workspaces/${workspaceId}`,
-    'files',
-    ['name', 'size', 'contentType', 'uploadedBy', 'createdAt', 'url', 'trashedAt'],
-  )
-  return documents
-    .map((document) => mapFile(document.id, workspaceId, document.data))
-    .filter((file) => !file.trashedAt)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-}
-
-export async function requireFile(
-  env: Env,
-  workspaceId: string,
-  fileId: string,
-): Promise<FileMeta> {
-  const document = await getDocument<Record<string, unknown>>(env, filePath(workspaceId, fileId))
-  if (!document) throw new NotFoundError('El archivo no existe.')
-  const file = mapFile(document.id, workspaceId, document.data)
-  if (file.trashedAt) throw new ValidationError('El archivo está en la papelera.')
-  return file
-}
+export { listWorkspaceFiles as listFiles, requireWorkspaceFile as requireFile } from './files'
 
 export async function requireWorkspace(env: Env, workspaceId: string): Promise<Workspace> {
   const document = await getDocument<Record<string, unknown>>(env, `workspaces/${workspaceId}`)

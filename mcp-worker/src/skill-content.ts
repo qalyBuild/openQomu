@@ -280,6 +280,7 @@ npx -y mcp-remote {MCP_URL} \\
 
 - \`create_task\`
 - \`update_task\`
+- \`upload_task_attachment\`: sube un archivo en base64 (\`contentBase64\`, \`name\`, \`contentType\` opcional) y lo anexa a una tarea. Límite: 25 MB (700 KB con backend Firestore).
 - \`assign_reviewer\`
 - \`move_task\`
 - \`reject_review\`: devuelve una tarea en revisión a una columna abierta y añade el motivo.
@@ -347,6 +348,13 @@ Si el token pertenece a un solo espacio, \`workspaceId\` es opcional. Confirma a
 1. Localiza la tarea.
 2. Llama a \`add_comment\` con un cuerpo breve y útil.
 3. No incluyas secretos ni datos personales innecesarios.
+
+### Adjuntar un archivo a una tarea
+
+1. Localiza espacio, tablero y tarea.
+2. Pide o lee el archivo y codifícalo en base64.
+3. Llama a \`upload_task_attachment\` con \`boardId\`, \`taskId\`, \`name\`, \`contentType\` y \`contentBase64\`.
+4. Para adjuntar un archivo que ya existe en el espacio, usa \`list_files\` y \`update_task\` con \`attachmentIds\`.
 
 ### Leer y editar un documento
 
