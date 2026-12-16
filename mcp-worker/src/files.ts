@@ -602,11 +602,15 @@ function mapSupabaseFile(
   }
 }
 
+function supabaseReadable(env: Env): boolean {
+  return Boolean(env.SUPABASE_URL?.trim() && env.SUPABASE_SERVICE_ROLE_KEY?.trim())
+}
+
 export async function listWorkspaceFiles(
   env: Env,
   workspaceId: string,
 ): Promise<FileMeta[]> {
-  if (resolveFileBackend(env) === 'supabase') {
+  if (resolveFileBackend(env) === 'supabase' && supabaseReadable(env)) {
     const { url, key } = supabaseConfig(env)
     const response = await fetch(
       `${url}/rest/v1/files?workspace_id=eq.${encodeURIComponent(workspaceId)}&select=*&order=created_at.desc`,
@@ -636,7 +640,7 @@ export async function getWorkspaceFile(
   workspaceId: string,
   fileId: string,
 ): Promise<FileMeta | null> {
-  if (resolveFileBackend(env) === 'supabase') {
+  if (resolveFileBackend(env) === 'supabase' && supabaseReadable(env)) {
     const { url, key } = supabaseConfig(env)
     const response = await fetch(
       `${url}/rest/v1/files?id=eq.${encodeURIComponent(fileId)}&workspace_id=eq.${encodeURIComponent(workspaceId)}&select=*`,
