@@ -1015,11 +1015,17 @@ export async function syncWorkspace(env: Env, workspaceId: string): Promise<Sync
         summary.errors.push(describe(error))
       }
     }
-    // Primero lo local: así una edición en la aplicación no se queda esperando a que
-    // termine el recorrido de cambios de Drive.
-    await pushLocal(env, connection, token, summary)
-    await pullChanges(env, connection, token, summary)
-    await reconcileTree(env, connection, token, summary)
+    if (!connection.pageToken || (connection.bootstrap?.length ?? 0) > 0) {
+      // El primer recorrido del árbol se hace por pasos en pullChanges para no
+      // agotar las subpeticiones del Worker. No mezclar con push/reconcile.
+      await pullChanges(env, connection, token, summary)
+    } else {
+      // Primero lo local: así una edición en la aplicación no se queda esperando a que
+      // termine el recorrido de cambios de Drive.
+      await pushLocal(env, connection, token, summary)
+      await pullChanges(env, connection, token, summary)
+      await reconcileTree(env, connection, token, summary)
+    }
     await db.updateDriveConnection(env, workspaceId, {
       last_sync_at: new Date().toISOString(),
       last_error: summary.errors[0] ?? null,
