@@ -82,7 +82,7 @@ describe('purgeCompletedTasks', () => {
     expect(updated).toEqual([
       [
         'workspaces/w1/boards/b1/tasks/t2',
-        { dependsOnTaskIds: ['t9'], dependsOnTaskId: 't9' },
+        { dependsOnTaskIds: ['t9'] },
       ],
     ])
   })

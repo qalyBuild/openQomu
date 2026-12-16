@@ -184,7 +184,6 @@ function taskFields(task: Task) {
     order: task.order,
     assigneeIds: task.assigneeIds,
     reviewerId: task.reviewerId,
-    dependsOnTaskId: task.dependsOnTaskIds[0] ?? null,
     dependsOnTaskIds: task.dependsOnTaskIds,
     priority: task.priority,
     dueDate: task.dueDate,
@@ -202,7 +201,6 @@ const MOVED_FIELDS = [
   'order',
   'reviewerId',
   'completedAt',
-  'dependsOnTaskId',
   'dependsOnTaskIds',
   'updatedAt',
 ]
@@ -226,7 +224,6 @@ async function persistMoved(
         order: candidate.order,
         reviewerId: candidate.reviewerId,
         completedAt: candidate.completedAt,
-        dependsOnTaskId: candidate.dependsOnTaskIds[0] ?? null,
         dependsOnTaskIds: candidate.dependsOnTaskIds,
         updatedAt: candidate.updatedAt,
       },

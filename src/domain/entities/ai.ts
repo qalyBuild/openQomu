@@ -20,9 +20,8 @@ export interface McpToken {
   scopes: McpScope[]
   createdAt: string
   lastUsedAt: string | null
-  revokedAt: string | null
-  /** Token en claro para poder volver a mostrarlo. Null en tokens antiguos. */
-  secret: string | null
+  /** Token en claro para poder volver a mostrarlo. */
+  secret: string
 }
 
 export interface McpTokenDraft {

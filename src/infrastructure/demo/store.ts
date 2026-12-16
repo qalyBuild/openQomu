@@ -1,7 +1,7 @@
 import type { DemoState } from './seed'
 import { createDemoState } from './seed'
 import type { Unsubscribe } from '@/domain/ports'
-import { DEFAULT_BOARD_COLUMNS, isDependentsColumn, type Task } from '@/domain/entities/kanban'
+import { DEFAULT_BOARD_COLUMNS, isDependentsColumn } from '@/domain/entities/kanban'
 
 const STORAGE_KEY = 'openqomu.demo.state.v2'
 const SCHEMA_VERSION = 2
@@ -97,8 +97,7 @@ export class DemoStore {
         }
       }
       for (const task of Object.values(state.tasks)) {
-        const legacy = (task as Task & { dependsOnTaskId?: string | null }).dependsOnTaskId
-        task.dependsOnTaskIds ??= legacy ? [legacy] : []
+        task.dependsOnTaskIds ??= []
       }
       for (const file of Object.values(state.files ?? {})) {
         file.folderId ??= null

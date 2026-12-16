@@ -197,11 +197,7 @@ export function defaultTaskColumnId(columns: BoardColumn[]): string {
 }
 
 function resolveDependencyIds(data: Record<string, unknown>): string[] {
-  const list = asStringArray(data.dependsOnTaskIds).filter(Boolean)
-  if (list.length > 0) return list
-  // Compatibilidad con el campo único anterior.
-  const legacy = asNullableString(data.dependsOnTaskId)
-  return legacy ? [legacy] : []
+  return asStringArray(data.dependsOnTaskIds).filter(Boolean)
 }
 
 /**

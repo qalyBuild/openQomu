@@ -20,17 +20,7 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 const STORAGE_KEY = 'openqomu.theme.id'
-const LEGACY_STORAGE_KEY = 'openqomu.theme'
-const LEGACY_THEME_IDS: Record<string, string> = {
-  'qomu-light': 'openqomu-light',
-  'qomu-dark': 'openqomu-dark',
-}
 const defaultTheme = findTheme(DEFAULT_THEME_ID)!
-
-function canonicalThemeId(id: string | null): string {
-  if (!id) return DEFAULT_THEME_ID
-  return LEGACY_THEME_IDS[id] ?? id
-}
 
 function persist(id: string) {
   try {
@@ -42,15 +32,8 @@ function persist(id: string) {
 
 function initialSelection(): string {
   try {
-    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY)
-    if (legacy) {
-      persist(legacy === 'light' ? 'openqomu-light' : DEFAULT_THEME_ID)
-      localStorage.removeItem(LEGACY_STORAGE_KEY)
-    }
     const stored = localStorage.getItem(STORAGE_KEY)
-    const id = canonicalThemeId(stored)
-    if (stored && id !== stored) persist(id)
-    return id
+    return stored && findTheme(stored) ? stored : DEFAULT_THEME_ID
   } catch {
     return DEFAULT_THEME_ID
   }

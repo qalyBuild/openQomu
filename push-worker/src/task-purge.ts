@@ -169,7 +169,6 @@ export async function purgeCompletedTasks(
           const next = dependencies.filter((id) => id !== taskId)
           await deps.updateDocument(dependent.path, {
             dependsOnTaskIds: next,
-            dependsOnTaskId: next[0] ?? null,
           })
         }
       } catch (error) {

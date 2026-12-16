@@ -763,7 +763,7 @@ describe('contenido y permisos', () => {
         scopes: ['openqomu:read', 'openqomu:write'],
         createdAt: new Date().toISOString(),
         lastUsedAt: null,
-        revokedAt: null,
+        secret: 'openqomu_mcp_token_alice',
       }),
     )
     await assertFails(getDoc(doc(bob, 'mcpTokens', 'hash-alice')))
@@ -774,11 +774,24 @@ describe('contenido y permisos', () => {
         scopes: ['openqomu:read'],
         createdAt: new Date().toISOString(),
         lastUsedAt: null,
-        revokedAt: null,
+        secret: 'openqomu_mcp_token_bob',
       }),
     )
+    await assertSucceeds(deleteDoc(tokenRef))
+  })
+
+  it('no permite actualizar un token MCP', async () => {
+    const alice = dbFor(ALICE)
+    const tokenRef = doc(alice, 'mcpTokens', 'hash-alice')
     await assertSucceeds(
-      updateDoc(tokenRef, { revokedAt: new Date().toISOString() }),
+      setDoc(tokenRef, {
+        uid: ALICE,
+        label: 'OpenCode',
+        scopes: ['openqomu:read'],
+        createdAt: new Date().toISOString(),
+        lastUsedAt: null,
+        secret: 'openqomu_mcp_token_alice',
+      }),
     )
     await assertFails(updateDoc(tokenRef, { label: 'Renombrado' }))
   })

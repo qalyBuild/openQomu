@@ -465,12 +465,7 @@ service cloud.firestore {
         && request.resource.data.scopes.size() > 0
         && request.resource.data.scopes.size() <= 2
         && request.resource.data.createdAt is string
-        && request.resource.data.lastUsedAt == null
-        && request.resource.data.revokedAt == null;
-      allow update: if signedIn()
-        && resource.data.uid == currentUid()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revokedAt'])
-        && request.resource.data.revokedAt is string;
+        && request.resource.data.lastUsedAt == null;
       allow delete: if signedIn() && resource.data.uid == currentUid();
     }
 

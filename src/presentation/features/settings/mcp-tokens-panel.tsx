@@ -127,14 +127,6 @@ function TokenSecret({
   revealed: boolean
   onToggle: () => void
 }) {
-  if (!token.secret) {
-    return (
-      <p className="mt-1 text-[0.62rem] text-muted-foreground/80">
-        Token creado antes de este cambio: no se puede mostrar. Crea uno nuevo si lo necesitas.
-      </p>
-    )
-  }
-
   return (
     <div className="mt-1 flex items-center gap-1.5">
       <code
@@ -160,7 +152,7 @@ function TokenSecret({
         size="icon"
         className="size-6 shrink-0 text-muted-foreground"
         onClick={() =>
-          void copyText(token.secret as string).then(() => toast.success('Token copiado.'))
+          void copyText(token.secret).then(() => toast.success('Token copiado.'))
         }
         aria-label="Copiar token"
         title="Copiar token"
@@ -186,17 +178,7 @@ export function McpTokensPanel({ uid, workspaceId }: { uid: string; workspaceId:
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const list = await container.mcpTokens.list(uid)
-      // Limpia tokens revocados de versiones anteriores: ya no deben existir.
-      const legacyRevoked = list.filter((token) => token.revokedAt)
-      if (legacyRevoked.length > 0) {
-        await Promise.all(
-          legacyRevoked.map((token) =>
-            container.mcpTokens.remove(uid, token.id).catch(() => undefined),
-          ),
-        )
-      }
-      setTokens(list.filter((token) => !token.revokedAt))
+      setTokens(await container.mcpTokens.list(uid))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudieron cargar los tokens.')
     } finally {
@@ -504,7 +486,7 @@ export function McpTokensPanel({ uid, workspaceId }: { uid: string; workspaceId:
           if (!deleteTarget) return
           try {
             await container.mcpTokens.remove(uid, deleteTarget.id)
-            if (deleteTarget.secret && deleteTarget.secret === createdToken) {
+            if (deleteTarget.secret === createdToken) {
               setCreatedToken(null)
             }
             setRevealed((current) => {

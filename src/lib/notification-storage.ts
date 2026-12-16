@@ -147,14 +147,6 @@ export function advanceFileRead(state: NotificationState, through: number): Noti
   return through > (state.fileReadThrough ?? 0) ? { ...state, fileReadThrough: through } : state
 }
 
-/** Una marca distinta del valor inicial común indica una visita en el formato anterior. */
-export function legacyFileVisit(state: NotificationState): number {
-  const { files, pages, members, comments } = state.lastReadAt
-  if ([pages, members, comments].includes(files)) return 0
-  const time = Date.parse(files)
-  return time > 0 && time <= Date.now() ? time : 0
-}
-
 export function setSoundEnabled(state: NotificationState, enabled: boolean): NotificationState {
   if (state.soundEnabled === enabled) return state
   return { ...state, soundEnabled: enabled }

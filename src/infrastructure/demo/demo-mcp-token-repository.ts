@@ -18,7 +18,6 @@ export class DemoMcpTokenRepository implements McpTokenRepository {
       scopes: input.scopes,
       createdAt: new Date().toISOString(),
       lastUsedAt: null,
-      revokedAt: null,
       secret: input.secret,
     }
     this.tokens = [token, ...this.tokens]

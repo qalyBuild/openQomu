@@ -17,9 +17,6 @@ description: Opera espacios, tableros, tareas, responsables, revisiones, comenta
   - `openqomu:write`: crear, actualizar, mover y borrar tareas, tableros, comentarios, documentos, canales y mensajes.
 - La URL del MCP la fija quien despliega la instancia (`VITE_MCP_URL`). Pídesela al usuario
   si no la conoces; no la inventes.
-- **Compatibilidad**: si ya tienes openQomu MCP funcionando, reutiliza la URL, el token y la
-  configuración existentes. No revoques tokens ni crees otros nuevos sin necesidad. Los
-  nombres de las tools y el endpoint no cambian.
 
 ## Instalación por harness
 

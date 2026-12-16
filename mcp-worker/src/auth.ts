@@ -17,7 +17,6 @@ interface TokenDocument {
   scopes?: string[]
   createdAt?: string
   lastUsedAt?: string | null
-  revokedAt?: string | null
 }
 
 export async function hashToken(token: string): Promise<string> {
@@ -36,7 +35,7 @@ export async function verifyToken(env: Env, token: string): Promise<AuthProps | 
   const document = await getDocument<TokenDocument>(env, `mcpTokens/${tokenId}`)
   if (!document) return null
   const data = document.data
-  if (!data.uid || data.revokedAt) return null
+  if (!data.uid) return null
   const scopes = Array.isArray(data.scopes) ? data.scopes.filter((scope) => typeof scope === 'string') : []
   if (scopes.length === 0) return null
   return { uid: data.uid, scopes, tokenId }

@@ -23,8 +23,7 @@
           const root = document.documentElement
           const raw = localStorage.getItem('openqomu.theme.cache')
           const cache = raw ? JSON.parse(raw) : null
-          const legacy = localStorage.getItem('openqomu.theme')
-          const scheme = cache?.scheme === 'light' || (!cache && legacy === 'light') ? 'light' : 'dark'
+          const scheme = cache?.scheme === 'light' ? 'light' : 'dark'
           const background = cache?.background ?? (scheme === 'light' ? '#fbfaff' : '#0c0b12')
           root.classList.toggle('dark', scheme === 'dark')
           root.style.backgroundColor = background

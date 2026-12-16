@@ -25,7 +25,6 @@ import { isTaskCompleted } from '@/domain/services/task-service'
 import {
   advanceFileRead,
   defaultNotificationState,
-  legacyFileVisit,
   loadNotificationState,
   markNotificationRead,
   saveNotificationState,
@@ -221,7 +220,6 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     loading,
     viewingFiles: pathname.replace(/\/$/, '') === `/w/${workspace.id}/files`,
     localThrough: state.fileReadThrough ?? 0,
-    legacyVisit: legacyFileVisit(state),
     onAdvance: advanceFiles,
   })
 

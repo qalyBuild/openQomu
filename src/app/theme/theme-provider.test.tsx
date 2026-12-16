@@ -47,21 +47,6 @@ describe('ThemeProvider', () => {
     expect(screen.getByTestId('count').textContent).toBe('4')
   })
 
-  it('migra la preferencia antigua y descarta la clave vieja', () => {
-    localStorage.setItem('openqomu.theme', 'light')
-    renderProvider()
-    expect(screen.getByTestId('id').textContent).toBe('openqomu-light')
-    expect(localStorage.getItem('openqomu.theme')).toBeNull()
-    expect(localStorage.getItem('openqomu.theme.id')).toBe('openqomu-light')
-  })
-
-  it('reescribe los ids de tema anteriores', () => {
-    localStorage.setItem('openqomu.theme.id', 'qomu-light')
-    renderProvider()
-    expect(screen.getByTestId('id').textContent).toBe('openqomu-light')
-    expect(localStorage.getItem('openqomu.theme.id')).toBe('openqomu-light')
-  })
-
   it('cae en el tema por defecto si el id guardado no existe', () => {
     localStorage.setItem('openqomu.theme.id', 'no-existe')
     renderProvider()

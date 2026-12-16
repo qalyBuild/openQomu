@@ -24,7 +24,8 @@ function tokenRef(tokenId: string) {
   return doc(db(), 'mcpTokens', tokenId)
 }
 
-function mapToken(id: string, data: Record<string, unknown>): McpToken {
+function mapToken(id: string, data: Record<string, unknown>): McpToken | null {
+  if (typeof data.secret !== 'string') return null
   const scopes = Array.isArray(data.scopes)
     ? data.scopes.filter(
         (scope): scope is McpScope => scope === 'openqomu:read' || scope === 'openqomu:write',
@@ -37,8 +38,7 @@ function mapToken(id: string, data: Record<string, unknown>): McpToken {
     scopes,
     createdAt: typeof data.createdAt === 'string' ? data.createdAt : nowIso(),
     lastUsedAt: typeof data.lastUsedAt === 'string' ? data.lastUsedAt : null,
-    revokedAt: typeof data.revokedAt === 'string' ? data.revokedAt : null,
-    secret: typeof data.secret === 'string' ? data.secret : null,
+    secret: data.secret,
   }
 }
 
@@ -47,6 +47,7 @@ export class FirebaseMcpTokenRepository implements McpTokenRepository {
     const snapshot = await getDocs(query(tokensCol(), where('uid', '==', uid)))
     return snapshot.docs
       .map((document) => mapToken(document.id, document.data()))
+      .filter((token): token is McpToken => token !== null)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
 
@@ -59,7 +60,6 @@ export class FirebaseMcpTokenRepository implements McpTokenRepository {
       scopes: input.scopes,
       createdAt,
       lastUsedAt: null,
-      revokedAt: null,
       secret: input.secret,
     }
     await setDoc(tokenRef(input.tokenHash), {
@@ -68,7 +68,6 @@ export class FirebaseMcpTokenRepository implements McpTokenRepository {
       scopes: token.scopes,
       createdAt: token.createdAt,
       lastUsedAt: null,
-      revokedAt: null,
       secret: token.secret,
     })
     return token

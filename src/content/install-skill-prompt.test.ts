@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { PRODUCT_NAME } from '@/config/product'
 import {
   buildInstallSkillPrompt,
   PRODUCT_APP_URL,
@@ -48,11 +47,6 @@ describe('buildInstallSkillPrompt', () => {
     expect(prompt).toContain('openqomu:write')
     expect(prompt).toContain('<<<SKILL_INICIO>>>')
     expect(prompt).toContain('<<<SKILL_FIN>>>')
-  })
-
-  it('mantiene la compatibilidad con instalaciones existentes', () => {
-    expect(prompt).toContain(`Si ya tienes ${PRODUCT_NAME} MCP funcionando`)
-    expect(prompt).toContain('no cambies la URL ni el token')
   })
 
   it('nunca incluye un token real', () => {

@@ -11,7 +11,6 @@ export function useFileRead({
   loading,
   viewingFiles,
   localThrough,
-  legacyVisit,
   onAdvance,
 }: {
   repository?: FileReadRepository
@@ -21,7 +20,6 @@ export function useFileRead({
   loading: boolean
   viewingFiles: boolean
   localThrough: number
-  legacyVisit: number
   onAdvance: (through: number) => void
 }) {
   const [remote, setRemote] = useState<number>()
@@ -37,7 +35,6 @@ export function useFileRead({
 
   useEffect(() => {
     if (loading) return
-    if (!localThrough && legacyVisit) onAdvance(latestFileReadThrough(files, legacyVisit))
     if (!viewingFiles) return
     const markVisibleList = () => {
       if (document.visibilityState === 'visible') onAdvance(latestFileReadThrough(files))
@@ -45,7 +42,7 @@ export function useFileRead({
     markVisibleList()
     document.addEventListener('visibilitychange', markVisibleList)
     return () => document.removeEventListener('visibilitychange', markVisibleList)
-  }, [files, legacyVisit, loading, localThrough, onAdvance, viewingFiles])
+  }, [files, loading, onAdvance, viewingFiles])
 
   useEffect(() => {
     if (!repository || !uid || localThrough <= (remote ?? 0)) return

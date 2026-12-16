@@ -147,11 +147,7 @@ export function mapBoard(id: string, workspaceId: string, data: DocumentData): B
 }
 
 function resolveDependencyIds(data: DocumentData): string[] {
-  const list = asStringArray(data.dependsOnTaskIds).filter(Boolean)
-  if (list.length > 0) return list
-  // Compatibilidad con el campo único anterior.
-  const legacy = asNullableString(data.dependsOnTaskId)
-  return legacy ? [legacy] : []
+  return asStringArray(data.dependsOnTaskIds).filter(Boolean)
 }
 
 export function mapTask(id: string, workspaceId: string, boardId: string, data: DocumentData): Task {

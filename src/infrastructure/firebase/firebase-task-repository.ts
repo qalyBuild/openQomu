@@ -92,7 +92,6 @@ export class FirebaseTaskRepository implements TaskRepository {
       order: task.order,
       assigneeIds: task.assigneeIds,
       reviewerId: task.reviewerId,
-      dependsOnTaskId: task.dependsOnTaskIds[0] ?? null,
       dependsOnTaskIds: task.dependsOnTaskIds,
       priority: task.priority,
       dueDate: task.dueDate,
@@ -133,9 +132,7 @@ export class FirebaseTaskRepository implements TaskRepository {
     if (patch.assigneeIds !== undefined) data.assigneeIds = uniqueIds(patch.assigneeIds)
     if (patch.reviewerId !== undefined) data.reviewerId = patch.reviewerId?.trim() || null
     if (patch.dependsOnTaskIds !== undefined) {
-      const dependencies = normalizeDependencyIds(patch.dependsOnTaskIds)
-      data.dependsOnTaskIds = dependencies
-      data.dependsOnTaskId = dependencies[0] ?? null
+      data.dependsOnTaskIds = normalizeDependencyIds(patch.dependsOnTaskIds)
     }
     if (patch.labels !== undefined) data.labels = normalizeLabels(patch.labels)
     if (patch.attachmentIds !== undefined) data.attachmentIds = uniqueIds(patch.attachmentIds)
@@ -162,7 +159,6 @@ export class FirebaseTaskRepository implements TaskRepository {
         order: task.order,
         reviewerId: task.reviewerId,
         completedAt: task.completedAt,
-        dependsOnTaskId: task.dependsOnTaskIds[0] ?? null,
         dependsOnTaskIds: task.dependsOnTaskIds,
         updatedAt: task.updatedAt,
       })
@@ -241,7 +237,6 @@ export class FirebaseTaskRepository implements TaskRepository {
       order: moved.order,
       assigneeIds: moved.assigneeIds,
       reviewerId: moved.reviewerId,
-      dependsOnTaskId: moved.dependsOnTaskIds[0] ?? null,
       dependsOnTaskIds: moved.dependsOnTaskIds,
       priority: moved.priority,
       dueDate: moved.dueDate,

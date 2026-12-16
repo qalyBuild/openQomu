@@ -29,11 +29,7 @@ import {
   type DriveKind,
 } from './state'
 import { applyDocxText, extractDocxText } from './docx'
-import {
-  FILE_ID_PROPERTY,
-  isDriveDeleted,
-  legacyDrivePropertyPatch,
-} from './properties'
+import { FILE_ID_PROPERTY, isDriveDeleted } from './properties'
 
 export interface SyncSummary {
   pulled: number
@@ -73,16 +69,6 @@ function isOurLock(reason: string | undefined): boolean {
   return Boolean(reason?.startsWith(LOCK_REASON_PREFIX))
 }
 
-/** Reescribe en Drive las propiedades del nombre anterior. Un fallo se reintenta en el siguiente ciclo. */
-async function adoptDriveProperties(token: string, file: DriveFile): Promise<void> {
-  const patch = legacyDrivePropertyPatch(file.appProperties)
-  if (!patch) return
-  try {
-    await updateMetadata(token, file.id, { appProperties: patch })
-  } catch {
-    // La lectura sigue aceptando el nombre anterior.
-  }
-}
 const EMPTY_EDIT_LEASE: db.DriveEditLease = {
   edit_lease_id: null,
   edit_lease_expires_at: null,
@@ -404,9 +390,8 @@ async function pullOne(
   file: DriveFile,
   options: PullOptions,
 ): Promise<void> {
-  await adoptDriveProperties(options.token, file)
-  const kind = driveKindOf(file.mimeType)
   if (isDriveDeleted(file.appProperties)) return
+  const kind = driveKindOf(file.mimeType)
   if (kind === 'folder') {
     await pullFolder(env, file, options)
     return
@@ -477,7 +462,6 @@ async function bootstrapStep(
     if (kind === 'folder') {
       const children = await listChildren(token, id)
       for (const child of children) {
-        await adoptDriveProperties(token, child)
         if (child.trashed || isDriveDeleted(child.appProperties)) continue
         if (driveKindOf(child.mimeType) === 'folder') {
           // Las carpetas vacías también deben existir en la aplicación.
@@ -870,7 +854,6 @@ async function scanFolder(
     return true
   }
   for (const child of children) {
-    await adoptDriveProperties(token, child)
     if (child.trashed || isDriveDeleted(child.appProperties)) continue
     const kind = driveKindOf(child.mimeType)
 

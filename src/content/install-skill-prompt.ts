@@ -32,12 +32,6 @@ Eres un agente de código. Tu tarea es instalar la skill de ${PRODUCT_NAME} en e
 - Autenticación: cabecera \`Authorization: Bearer \${${MCP_TOKEN_ENV}}\`
 - La skill se llama \`openqomu\` y sirve para consultar y editar espacios, tableros, tareas, responsables, revisiones, comentarios, documentos y chats.
 
-## 0. Compatibilidad
-
-- Si ya tienes ${PRODUCT_NAME} MCP funcionando, **no cambies la URL ni el token**. Reutiliza \`${MCP_TOKEN_ENV}\` y actualiza solo la skill.
-- No revoques tokens existentes ni crees uno nuevo sin necesidad.
-- Los nombres de las tools y el endpoint no cambian.
-
 ## 1. Detecta el harness
 
 Identifica si estás en Claude Code, OpenCode, Cursor, Codex, Gemini CLI, Windsurf, Cline u otro. Usa pistas del entorno (variables como \`CLAUDECODE\`, archivos como \`opencode.json\`, \`CLAUDE.md\`, \`.cursor/\`, \`AGENTS.md\`) o el nombre del producto. Si de verdad no puedes saberlo, pregunta al usuario una sola vez.
